@@ -8,7 +8,8 @@ class Rental(db.Model):
     __tablename__ = "rentals"
 
     STATUS_ACTIVE = "active"
-    STATUS_RETURNED = "returned"
+    STATUS_PARTIALLY_RETURNED = "partially_returned"
+    STATUS_RETURNED_UNPAID = "returned_unpaid"
     STATUS_PAID = "paid"
     STATUS_CANCELLED = "cancelled"
 
@@ -35,6 +36,8 @@ class Rental(db.Model):
 
     customer = db.relationship("Customer", back_populates="rentals")
     items = db.relationship("RentalItem", back_populates="rental", cascade="all, delete-orphan")
+    returns = db.relationship("RentalReturn", back_populates="rental", cascade="all, delete-orphan")
+    payments = db.relationship("Payment", back_populates="rental", cascade="all, delete-orphan")
     created_by = db.relationship("User")
 
 
@@ -53,3 +56,4 @@ class RentalItem(db.Model):
 
     rental = db.relationship("Rental", back_populates="items")
     item = db.relationship("Item")
+    return_lines = db.relationship("RentalReturnLine", back_populates="rental_item", cascade="all, delete-orphan")

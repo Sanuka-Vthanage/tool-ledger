@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
@@ -74,7 +74,7 @@ def new_item():
 @bp.route("/<int:item_id>/edit", methods=["GET", "POST"])
 @roles_required("storekeeper")
 def edit_item(item_id):
-    item = db.session.get_or_404(Item, item_id)
+    item = db.session.get(Item, item_id) or abort(404)
     if request.method == "POST":
         try:
             item.sku = (request.form.get("sku") or "").strip()
@@ -102,7 +102,7 @@ def edit_item(item_id):
 @bp.route("/<int:item_id>/adjust", methods=["GET", "POST"])
 @roles_required("storekeeper")
 def adjust(item_id):
-    item = db.session.get_or_404(Item, item_id)
+    item = db.session.get(Item, item_id) or abort(404)
     if request.method == "POST":
         try:
             delta = int(request.form.get("quantity_delta") or 0)

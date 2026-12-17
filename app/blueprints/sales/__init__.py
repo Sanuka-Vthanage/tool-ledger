@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
@@ -54,5 +54,5 @@ def new_sale():
 @bp.route("/<int:sale_id>")
 @roles_required("cashier")
 def detail(sale_id):
-    sale = db.session.get_or_404(Sale, sale_id)
+    sale = db.session.get(Sale, sale_id) or abort(404)
     return render_template("sales/detail.html", sale=sale)

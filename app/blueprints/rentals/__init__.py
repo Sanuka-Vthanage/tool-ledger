@@ -1,15 +1,25 @@
 from datetime import datetime
 from decimal import Decimal
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
 from app.models.customer import Customer
 from app.models.item import Item
 from app.models.rental import Rental
+from app.models.rental_events import Payment, RentalReturn
 from app.services.auth import roles_required
-from app.services.rentals import create_rental, mark_rental_paid, return_rental
+from app.services.rentals import (
+    as_utc,
+    create_rental,
+    get_rental_summary,
+    record_activity,
+    record_payment,
+    record_return,
+    void_payment,
+    void_return,
+)
 
 bp = Blueprint("rentals", __name__)
 
@@ -65,43 +75,178 @@ def new_rental():
 @bp.route("/<int:rental_id>")
 @roles_required("rental_clerk")
 def detail(rental_id):
-    rental = db.session.get_or_404(Rental, rental_id)
-    return render_template("rentals/detail.html", rental=rental)
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    summary = get_rental_summary(rental)
+    events = [
+        {"kind": "return", "at": event.returned_at, "obj": event}
+        for event in rental.returns
+    ]
+    events.extend(
+        {"kind": "payment", "at": payment.paid_at, "obj": payment}
+        for payment in rental.payments
+    )
+    events.sort(key=lambda item: as_utc(item["at"]) or datetime.min, reverse=True)
+    return render_template("rentals/detail.html", rental=rental, summary=summary, events=events)
+
+
+@bp.route("/<int:rental_id>/record", methods=["GET", "POST"])
+@roles_required("rental_clerk")
+def record_activity_route(rental_id):
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    summary = get_rental_summary(rental)
+    if request.method == "POST":
+        try:
+            rental_item_ids = request.form.getlist("rental_item_id")
+            quantities = request.form.getlist("qty")
+            conditions = request.form.getlist("condition")
+            damages = request.form.getlist("damage_charge")
+            lines = []
+            for rental_item_id, qty, condition, damage in zip(
+                rental_item_ids, quantities, conditions, damages
+            ):
+                if rental_item_id and qty and int(qty) > 0:
+                    lines.append(
+                        {
+                            "rental_item_id": int(rental_item_id),
+                            "qty": int(qty),
+                            "condition": condition,
+                            "damage_charge": Decimal(damage or "0"),
+                        }
+                    )
+
+            pay_full = request.form.get("pay_full") == "1"
+            amount = None if pay_full else Decimal(request.form.get("payment_amount") or "0")
+            record_activity(
+                rental,
+                lines,
+                _parse_dt(request.form.get("returned_at")),
+                amount=amount,
+                method=request.form.get("payment_method") or "cash",
+                created_by_id=current_user.id,
+                return_note=(request.form.get("return_note") or "").strip() or None,
+                payment_note=(request.form.get("payment_note") or "").strip() or None,
+            )
+            flash("Rental return and payment recorded.", "success")
+            return redirect(url_for("rentals.detail", rental_id=rental.id))
+        except Exception as e:
+            db.session.rollback()
+            flash(str(e), "danger")
+
+    return render_template(
+        "rentals/record.html",
+        rental=rental,
+        summary=summary,
+        active_returns=[event for event in rental.returns if not event.voided],
+        active_payments=[payment for payment in rental.payments if not payment.voided],
+    )
 
 
 @bp.route("/<int:rental_id>/return", methods=["GET", "POST"])
 @roles_required("rental_clerk")
 def return_rental_route(rental_id):
-    rental = db.session.get_or_404(Rental, rental_id)
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    summary = get_rental_summary(rental)
     if request.method == "POST":
         try:
-            return_rental(
-                rental_id=rental.id,
-                returned_at=_parse_dt(request.form.get("returned_at")),
+            rental_item_ids = request.form.getlist("rental_item_id")
+            quantities = request.form.getlist("qty")
+            conditions = request.form.getlist("condition")
+            damages = request.form.getlist("damage_charge")
+            lines = []
+            for rental_item_id, qty, condition, damage in zip(
+                rental_item_ids, quantities, conditions, damages
+            ):
+                if rental_item_id and qty and int(qty) > 0:
+                    lines.append(
+                        {
+                            "rental_item_id": int(rental_item_id),
+                            "qty": int(qty),
+                            "condition": condition,
+                            "damage_charge": Decimal(damage or "0"),
+                        }
+                    )
+            record_return(
+                rental,
+                lines,
+                _parse_dt(request.form.get("returned_at")),
                 created_by_id=current_user.id,
-                damage_fee=Decimal(request.form.get("damage_fee") or "0"),
                 note=(request.form.get("note") or "").strip() or None,
             )
-            flash("Rental marked as returned.", "success")
+            flash("Return recorded.", "success")
             return redirect(url_for("rentals.detail", rental_id=rental.id))
         except Exception as e:
             db.session.rollback()
             flash(str(e), "danger")
-    return render_template("rentals/return.html", rental=rental)
+    return render_template("rentals/return.html", rental=rental, summary=summary)
 
 
-@bp.route("/<int:rental_id>/pay", methods=["POST"])
+@bp.route("/<int:rental_id>/pay", methods=["GET", "POST"])
 @roles_required("rental_clerk")
 def pay_rental(rental_id):
-    rental = db.session.get_or_404(Rental, rental_id)
-    try:
-        mark_rental_paid(
-            rental_id=rental.id,
-            payment_method=request.form.get("payment_method") or "cash",
-            created_by_id=current_user.id,
-        )
-        flash("Rental marked as paid.", "success")
-    except Exception as e:
-        db.session.rollback()
-        flash(str(e), "danger")
-    return redirect(url_for("rentals.detail", rental_id=rental.id))
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    summary = get_rental_summary(rental)
+    if request.method == "POST":
+        try:
+            record_payment(
+                rental,
+                Decimal(request.form.get("amount") or "0"),
+                request.form.get("method") or "cash",
+                created_by_id=current_user.id,
+                note=(request.form.get("note") or "").strip() or None,
+            )
+            flash("Payment recorded.", "success")
+            return redirect(url_for("rentals.detail", rental_id=rental.id))
+        except Exception as e:
+            db.session.rollback()
+            flash(str(e), "danger")
+    return render_template("rentals/pay.html", rental=rental, summary=summary)
+
+
+@bp.route("/returns/<int:return_id>/void", methods=["GET", "POST"])
+@roles_required()
+def void_return_route(return_id):
+    event = db.session.get(RentalReturn, return_id) or abort(404)
+    if request.method == "POST":
+        try:
+            void_return(
+                return_id,
+                reason=request.form.get("reason") or "",
+                created_by_id=current_user.id,
+            )
+            flash("Return voided.", "success")
+            return redirect(url_for("rentals.detail", rental_id=event.rental_id))
+        except Exception as e:
+            db.session.rollback()
+            flash(str(e), "danger")
+    return render_template(
+        "rentals/void.html",
+        title="Void return",
+        entity="return",
+        obj=event,
+        back_url=url_for("rentals.detail", rental_id=event.rental_id),
+    )
+
+
+@bp.route("/payments/<int:payment_id>/void", methods=["GET", "POST"])
+@roles_required()
+def void_payment_route(payment_id):
+    payment = db.session.get(Payment, payment_id) or abort(404)
+    if request.method == "POST":
+        try:
+            void_payment(
+                payment_id,
+                reason=request.form.get("reason") or "",
+                created_by_id=current_user.id,
+            )
+            flash("Payment voided.", "success")
+            return redirect(url_for("rentals.detail", rental_id=payment.rental_id))
+        except Exception as e:
+            db.session.rollback()
+            flash(str(e), "danger")
+    return render_template(
+        "rentals/void.html",
+        title="Void payment",
+        entity="payment",
+        obj=payment,
+        back_url=url_for("rentals.detail", rental_id=payment.rental_id),
+    )

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">{{ title }} #{{ obj.id }}</h1>
+<div class="card card-body shadow-sm" style="max-width: 540px;">
+  <p class="text-muted small">Owner-only action. The reason is stored in the audit log.</p>
+  <form method="post">
+    <div class="mb-3">
+      <label class="form-label">Reason</label>
+      <input name="reason" class="form-control" required autofocus>
+    </div>
+    <button class="btn btn-danger">Void {{ entity }}</button>
+    <a class="btn btn-outline-secondary" href="{{ back_url }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

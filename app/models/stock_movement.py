@@ -10,6 +10,8 @@ class StockMovement(db.Model):
     REASON_SALE = "sale"
     REASON_RENT_OUT = "rent_out"
     REASON_RENT_RETURN = "rent_return"
+    REASON_RENT_RETURN_VOID = "rent_return_void"
+    REASON_DAMAGE_VOID = "damage_void"
     REASON_ADJUSTMENT = "adjustment"
     REASON_DAMAGE = "damage"
 

@@ -1,4 +1,4 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.extensions import db
 from app.models.customer import Customer
@@ -42,7 +42,7 @@ def new_customer():
 @bp.route("/<int:customer_id>/edit", methods=["GET", "POST"])
 @roles_required("cashier", "rental_clerk")
 def edit_customer(customer_id):
-    customer = db.session.get_or_404(Customer, customer_id)
+    customer = db.session.get(Customer, customer_id) or abort(404)
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
         if not name:

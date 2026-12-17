@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Record payment — rental #{{ rental.id }}</h1>
+<div class="card card-body shadow-sm" style="max-width: 540px;">
+  <p class="mb-1"><strong>Customer:</strong> {{ rental.customer.name }}</p>
+  <p class="mb-1"><strong>Billed:</strong> {{ '%.2f'|format(summary.billed) }}</p>
+  <p class="mb-1"><strong>Paid:</strong> {{ '%.2f'|format(summary.paid) }}</p>
+  <p class="mb-3"><strong>Balance:</strong> {{ '%.2f'|format(summary.balance) }}</p>
+  {% if summary.balance <= 0 %}
+  <div class="alert alert-info">There is no outstanding balance.</div>
+  {% else %}
+  <form method="post">
+    <div class="mb-3">
+      <label class="form-label">Amount</label>
+      <input name="amount" type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(summary.balance) }}" class="form-control" value="{{ '%.2f'|format(summary.balance) }}" required>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Method</label>
+      <select name="method" class="form-select">
+        <option value="cash">Cash</option>
+        <option value="card">Card</option>
+        <option value="credit">Credit</option>
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
+    <button class="btn btn-success">Record payment</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

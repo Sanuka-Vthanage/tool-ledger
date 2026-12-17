@@ -25,6 +25,7 @@ class Sale(db.Model):
 
     customer = db.relationship("Customer", back_populates="sales")
     items = db.relationship("SaleItem", back_populates="sale", cascade="all, delete-orphan")
+    payments = db.relationship("Payment", back_populates="sale", cascade="all, delete-orphan")
     created_by = db.relationship("User")
 
 

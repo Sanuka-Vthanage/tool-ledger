@@ -7,12 +7,13 @@
 <div class="mb-3">
   <a class="btn btn-sm {% if not status %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals') }}">All</a>
   <a class="btn btn-sm {% if status=='active' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='active') }}">Active</a>
-  <a class="btn btn-sm {% if status=='returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned') }}">Returned (unpaid)</a>
+  <a class="btn btn-sm {% if status=='partially_returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='partially_returned') }}">Partially returned</a>
+  <a class="btn btn-sm {% if status=='returned_unpaid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned_unpaid') }}">Returned unpaid</a>
   <a class="btn btn-sm {% if status=='paid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='paid') }}">Paid</a>
 </div>
 <div class="table-responsive">
 <table class="table table-sm table-striped bg-white">
-  <thead><tr><th>#</th><th>Customer</th><th>Out</th><th>Due</th><th>Status</th><th>Total</th><th></th></tr></thead>
+  <thead><tr><th>#</th><th>Customer</th><th>Out</th><th>Due</th><th>Status</th><th>Billed</th><th></th></tr></thead>
   <tbody>
   {% for r in rentals %}
   <tr>
@@ -21,7 +22,7 @@
     <td>{{ r.rented_out_at.strftime('%Y-%m-%d') }}</td>
     <td>{{ r.due_at.strftime('%Y-%m-%d') }}</td>
     <td>
-      <span class="badge {% if r.status=='active' %}text-bg-warning{% elif r.status=='returned' %}text-bg-info{% elif r.status=='paid' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ r.status }}</span>
+      <span class="badge text-bg-{{ 'success' if r.status=='paid' else 'info' if r.status=='returned_unpaid' else 'warning' if r.status=='partially_returned' else 'secondary' }}">{{ r.status.replace('_', ' ') }}</span>
     </td>
     <td>{{ '%.2f'|format(r.total) }}</td>
     <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=r.id) }}">View</a></td>
