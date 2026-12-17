@@ -1,0 +1,75 @@
+﻿from datetime import datetime, timezone
+from decimal import Decimal
+
+from app.extensions import db
+from app.models.customer import Customer
+from app.models.item import Item
+from app.models.sale import Sale, SaleItem
+from app.models.stock_movement import StockMovement
+from app.services.inventory import apply_stock_movement
+
+
+def _money(value):
+    return Decimal(str(value)).quantize(Decimal("0.01"))
+
+
+def create_sale(*, customer_id, items, payment_method, created_by_id, note=None, discount=Decimal("0.00")):
+    """items: list of {item_id, quantity}"""
+    if not items:
+        raise ValueError("sale must have at least one item")
+
+    customer = None
+    if customer_id:
+        customer = db.session.get(Customer, int(customer_id))
+        if customer is None:
+            raise ValueError("customer not found")
+
+    sale = Sale(
+        customer_id=customer.id if customer else None,
+        department=StockMovement.DEPT_SALES,
+        status=Sale.STATUS_COMPLETED,
+        payment_method=payment_method or "cash",
+        paid_at=datetime.now(timezone.utc),
+        created_by_id=created_by_id,
+        note=note or None,
+        discount=_money(discount),
+    )
+    db.session.add(sale)
+    db.session.flush()
+
+    subtotal = Decimal("0.00")
+    for line in items:
+        item = db.session.get(Item, int(line["item_id"]))
+        if item is None:
+            raise ValueError("item not found")
+        if not item.can_sell:
+            raise ValueError(f"{item.name} is not for sale")
+        qty = int(line["quantity"])
+        if qty <= 0:
+            raise ValueError("quantity must be positive")
+        unit_price = _money(item.sale_price)
+        line_total = _money(unit_price * qty)
+        subtotal += line_total
+        db.session.add(
+            SaleItem(
+                sale_id=sale.id,
+                item_id=item.id,
+                quantity=qty,
+                unit_price=unit_price,
+                line_total=line_total,
+            )
+        )
+        apply_stock_movement(
+            item_id=item.id,
+            quantity_delta=-qty,
+            reason=StockMovement.REASON_SALE,
+            department=StockMovement.DEPT_SALES,
+            created_by_id=created_by_id,
+            ref_type="sale",
+            ref_id=sale.id,
+        )
+
+    sale.subtotal = _money(subtotal)
+    sale.total = _money(max(Decimal("0.00"), sale.subtotal - _money(discount)))
+    db.session.commit()
+    return sale

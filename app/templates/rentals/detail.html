@@ -1,0 +1,57 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Rental #{{ rental.id }}</h1>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('rentals.list_rentals') }}">Back</a>
+</div>
+<div class="card card-body shadow-sm">
+  <div class="row">
+    <div class="col-md-6">
+      <p class="mb-1"><strong>Customer:</strong> {{ rental.customer.name }}</p>
+      <p class="mb-1"><strong>Status:</strong> <span class="badge {% if rental.status=='active' %}text-bg-warning{% elif rental.status=='returned' %}text-bg-info{% elif rental.status=='paid' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ rental.status }}</span></p>
+      <p class="mb-1"><strong>Out:</strong> {{ rental.rented_out_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      <p class="mb-1"><strong>Due:</strong> {{ rental.due_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      {% if rental.returned_at %}<p class="mb-1"><strong>Returned:</strong> {{ rental.returned_at.strftime('%Y-%m-%d %H:%M') }}</p>{% endif %}
+      {% if rental.paid_at %}<p class="mb-1"><strong>Paid:</strong> {{ rental.paid_at.strftime('%Y-%m-%d %H:%M') }} ({{ rental.payment_method }})</p>{% endif %}
+    </div>
+    <div class="col-md-6 text-md-end">
+      <div>Rental subtotal: {{ '%.2f'|format(rental.rental_subtotal) }}</div>
+      <div>Late fee: {{ '%.2f'|format(rental.late_fee) }}</div>
+      <div>Damage fee: {{ '%.2f'|format(rental.damage_fee) }}</div>
+      <div>Deposit held: {{ '%.2f'|format(rental.deposit_total) }}</div>
+      <div class="fs-5"><strong>Total due: {{ '%.2f'|format(rental.total) }}</strong></div>
+    </div>
+  </div>
+  <hr>
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead><tr><th>Item</th><th>Qty</th><th>Daily</th><th>Deposit</th><th>Line subtotal</th></tr></thead>
+      <tbody>
+        {% for line in rental.items %}
+        <tr>
+          <td>{{ line.item.name }}</td>
+          <td>{{ line.quantity }}</td>
+          <td>{{ '%.2f'|format(line.daily_rate_snapshot) }}</td>
+          <td>{{ '%.2f'|format(line.deposit_snapshot) }}</td>
+          <td>{{ '%.2f'|format(line.line_subtotal) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if rental.note %}<p><strong>Note:</strong> {{ rental.note }}</p>{% endif %}
+  <div class="d-flex gap-2 flex-wrap">
+    {% if rental.status == 'active' %}
+      <a class="btn btn-warning" href="{{ url_for('rentals.return_rental_route', rental_id=rental.id) }}">Return items</a>
+    {% endif %}
+    {% if rental.status == 'returned' %}
+      <form method="post" action="{{ url_for('rentals.pay_rental', rental_id=rental.id) }}" class="d-flex gap-2 align-items-end">
+        <select name="payment_method" class="form-select form-select-sm" style="width:auto">
+          <option value="cash">Cash</option><option value="card">Card</option><option value="credit">Credit</option>
+        </select>
+        <button class="btn btn-success">Mark paid</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

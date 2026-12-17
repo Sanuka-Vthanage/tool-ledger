@@ -1,0 +1,35 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Inventory</h1>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('inventory.new_item') }}">New item</a>
+</div>
+<form class="row g-2 mb-3">
+  <div class="col-sm-8 col-md-6"><input class="form-control" name="q" value="{{ q }}" placeholder="Search name or SKU"></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary">Search</button></div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-striped bg-white">
+  <thead><tr><th>SKU</th><th>Name</th><th>Sale</th><th>Rent/day</th><th>Deposit</th><th>Stock</th><th>Flags</th><th></th></tr></thead>
+  <tbody>
+  {% for item in items %}
+  <tr class="{% if not item.active %}text-muted{% endif %}">
+    <td>{{ item.sku }}</td>
+    <td>{{ item.name }}</td>
+    <td>{{ '%.2f'|format(item.sale_price) }}</td>
+    <td>{{ '%.2f'|format(item.rent_daily_rate) }}</td>
+    <td>{{ '%.2f'|format(item.deposit_amount) }}</td>
+    <td><span class="badge {% if item.stock_on_hand > 0 %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ item.stock_on_hand }}</span></td>
+    <td>{% if item.can_sell %}<span class="badge text-bg-primary">sale</span>{% endif %} {% if item.can_rent %}<span class="badge text-bg-info">rent</span>{% endif %}</td>
+    <td class="text-nowrap">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('inventory.edit_item', item_id=item.id) }}">Edit</a>
+      <a class="btn btn-sm btn-outline-warning" href="{{ url_for('inventory.adjust', item_id=item.id) }}">Adjust</a>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="text-muted">No items found.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

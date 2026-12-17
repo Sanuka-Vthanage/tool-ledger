@@ -1,0 +1,24 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Reports</h1>
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card shadow-sm"><div class="card-body">
+      <div class="text-muted small">Sales total (completed)</div>
+      <div class="fs-4">{{ '%.2f'|format(sales_total) }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm"><div class="card-body">
+      <div class="text-muted small">Active rentals</div>
+      <div class="fs-4">{{ rentals_active }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm"><div class="card-body">
+      <div class="text-muted small">Returned (unpaid)</div>
+      <div class="fs-4">{{ rentals_returned_unpaid }}</div>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

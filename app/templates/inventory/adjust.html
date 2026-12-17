@@ -1,0 +1,24 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Adjust stock: {{ item.name }}</h1>
+<div class="card card-body shadow-sm" style="max-width: 540px;">
+  <p class="mb-2">Current stock: <strong>{{ item.stock_on_hand }}</strong></p>
+  <form method="post">
+    <div class="mb-3">
+      <label class="form-label">Quantity delta (+/-)</label>
+      <input name="quantity_delta" type="number" class="form-control" required placeholder="e.g. 5 or -2">
+      <div class="form-text">Positive adds stock, negative removes stock. A stock movement record is always created.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Department</label>
+      <select name="department" class="form-select">
+        <option value="sales">Sales</option>
+        <option value="rental">Rental</option>
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
+    <button class="btn btn-warning">Apply adjustment</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('inventory.list_items') }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

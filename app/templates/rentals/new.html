@@ -1,0 +1,53 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">New rental</h1>
+<form method="post" class="card card-body shadow-sm">
+  <div class="row g-3 mb-2">
+    <div class="col-md-4">
+      <label class="form-label">Customer</label>
+      <select name="customer_id" class="form-select" required>
+        <option value="">-- select --</option>
+        {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Rented out at</label>
+      <input name="rented_out_at" type="datetime-local" class="form-control" required>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Due at</label>
+      <input name="due_at" type="datetime-local" class="form-control" required>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead><tr><th style="min-width:260px">Item</th><th style="width:120px">Qty</th></tr></thead>
+      <tbody>
+      {% for i in range(5) %}
+      <tr>
+        <td>
+          <select name="item_id" class="form-select">
+            <option value="">-- select item --</option>
+            {% for item in items %}
+            <option value="{{ item.id }}">{{ item.name }} ({{ item.sku }}) - Stock {{ item.stock_on_hand }} - {{ '%.2f'|format(item.rent_daily_rate) }}/day</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
+  <div><button class="btn btn-primary">Create rental (Active)</button> <a class="btn btn-outline-secondary" href="{{ url_for('rentals.list_rentals') }}">Cancel</a></div>
+</form>
+<script>
+  // default rented_out_at to now
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const local = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const out = document.querySelector('[name=rented_out_at]');
+  if (out && !out.value) out.value = local;
+</script>
+{% endblock %}

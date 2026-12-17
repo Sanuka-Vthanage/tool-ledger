@@ -1,0 +1,10 @@
+[tool.ruff]
+exclude = ["migrations", ".venv", "venv", "__pycache__"]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

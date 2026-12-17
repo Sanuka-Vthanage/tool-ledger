@@ -1,0 +1,47 @@
+from dotenv import load_dotenv
+from flask import Flask
+
+from app.extensions import db, login_manager, migrate
+
+
+def create_app(config_class="config.Config"):
+    load_dotenv()
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    login_manager.init_app(app)
+
+    from app.models import user  # noqa: F401
+
+    @login_manager.user_loader
+    def load_user(user_id):
+        from app.models.user import User
+
+        return db.session.get(User, int(user_id))
+
+    from app.blueprints.auth import bp as auth_bp
+    from app.blueprints.inventory import bp as inventory_bp
+    from app.blueprints.customers import bp as customers_bp
+    from app.blueprints.sales import bp as sales_bp
+    from app.blueprints.rentals import bp as rentals_bp
+    from app.blueprints.reports import bp as reports_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(inventory_bp, url_prefix="/inventory")
+    app.register_blueprint(customers_bp, url_prefix="/customers")
+    app.register_blueprint(sales_bp, url_prefix="/sales")
+    app.register_blueprint(rentals_bp, url_prefix="/rentals")
+    app.register_blueprint(reports_bp, url_prefix="/reports")
+
+    @app.route("/")
+    def index():
+        from flask import redirect, url_for
+        from flask_login import current_user
+
+        if current_user.is_authenticated:
+            return redirect(url_for("inventory.list_items"))
+        return redirect(url_for("auth.login"))
+
+    return app

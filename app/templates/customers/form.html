@@ -1,0 +1,11 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">{{ 'Edit customer' if customer else 'New customer' }}</h1>
+<form method="post" class="card card-body shadow-sm" style="max-width: 640px;">
+  <div class="mb-3"><label class="form-label">Name</label><input name="name" class="form-control" required value="{{ customer.name if customer else '' }}"></div>
+  <div class="mb-3"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ customer.phone if customer and customer.phone else '' }}"></div>
+  <div class="mb-3"><label class="form-label">ID / Document no.</label><input name="id_number" class="form-control" value="{{ customer.id_number if customer and customer.id_number else '' }}"></div>
+  <div class="mb-3"><label class="form-label">Notes</label><textarea name="notes" class="form-control" rows="2">{{ customer.notes if customer and customer.notes else '' }}</textarea></div>
+  <div><button class="btn btn-primary">Save</button> <a class="btn btn-outline-secondary" href="{{ url_for('customers.list_customers') }}">Cancel</a></div>
+</form>
+{% endblock %}

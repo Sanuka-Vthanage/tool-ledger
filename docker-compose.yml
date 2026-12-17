@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-toolledger}
+      POSTGRES_USER: ${POSTGRES_USER:-toolledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolledger}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-toolledger} -d ${POSTGRES_DB:-toolledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-toolledger}:${POSTGRES_PASSWORD:-toolledger}@db:5432/${POSTGRES_DB:-toolledger}
+      FLASK_APP: wsgi.py
+    ports:
+      - "5000:5000"
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "flask db upgrade && flask --app wsgi:app run --host=0.0.0.0 --port=5000"
+
+volumes:
+  pgdata:

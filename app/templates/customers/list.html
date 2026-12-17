@@ -1,0 +1,24 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Customers</h1>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('customers.new_customer') }}">New customer</a>
+</div>
+<form class="row g-2 mb-3">
+  <div class="col-sm-8 col-md-6"><input class="form-control" name="q" value="{{ q }}" placeholder="Search name or phone"></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary">Search</button></div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-striped bg-white">
+  <thead><tr><th>Name</th><th>Phone</th><th>ID</th><th></th></tr></thead>
+  <tbody>
+  {% for c in customers %}
+  <tr>
+    <td>{{ c.name }}</td><td>{{ c.phone or '' }}</td><td>{{ c.id_number or '' }}</td>
+    <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('customers.edit_customer', customer_id=c.id) }}">Edit</a></td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No customers.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
