@@ -1,109 +1,155 @@
 {% extends "base.html" %}
-{% block content %}
+{% import '_macros.html' as ui %}
 {% set customer = profile.customer %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h4 mb-0">{{ customer.name }}</h1>
-  <div class="d-flex gap-2 flex-wrap">
-    {% if current_user.role in ['owner', 'rental_clerk'] %}
-      <a class="btn btn-primary btn-sm" href="{{ url_for('rentals.new_rental', customer_id=customer.id) }}">New rental</a>
-    {% endif %}
-    {% if current_user.role in ['owner', 'cashier'] %}
-      <a class="btn btn-success btn-sm" href="{{ url_for('sales.new_sale', customer_id=customer.id) }}">New sale</a>
-    {% endif %}
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('customers.list_customers') }}">Back</a>
-  </div>
-</div>
+{% block title %}{{ customer.name }} · ToolLedger{% endblock %}
+{% block page_title %}{{ customer.name }}{% endblock %}
+{% block page_meta %}<p class="topbar-meta">Customer profile</p>{% endblock %}
+{% block topbar_action %}
+  {% if current_user.role in ['owner', 'rental_clerk'] %}<a class="btn btn-primary" href="{{ url_for('rentals.new_rental', customer_id=customer.id) }}">{{ ui.icon('plus', 18) }} New rental</a>{% endif %}
+{% endblock %}
+{% block content %}
+{{ ui.page_header(customer.name, 'Balance, rentals and activity in one place.', url_for('customers.list_customers'), 'Back to customers') }}
 
-<div class="row g-3 mb-3">
-  <div class="col-md-4">
-    <div class="card shadow-sm h-100"><div class="card-body">
-      <h2 class="h6">Customer details</h2>
-      <p class="mb-1"><strong>Phone:</strong> {{ customer.phone or '—' }}</p>
-      <p class="mb-1"><strong>ID number:</strong> {{ customer.id_number or '—' }}</p>
-      <p class="mb-0 text-muted small"><strong>Notes:</strong> {{ customer.notes or '—' }}</p>
-    </div></div>
-  </div>
-  <div class="col-md-8">
-    <div class="card shadow-sm h-100"><div class="card-body">
-      <h2 class="h6">Totals</h2>
-      <div class="row g-3">
+<section class="panel" aria-labelledby="customerBalanceTitle">
+  <div class="row g-3 align-items-center">
+    <div class="col-md-7">
+      <div class="summary-label" id="customerBalanceTitle">{{ 'Outstanding balance' if profile.show_financials else 'Rental activity' }}</div>
+      {% if profile.show_financials %}
+      <div>{{ ui.money(profile.outstanding_balance, 'large') }}</div>
+      <div class="muted small mt-1">Open rentals and unpaid credit sales</div>
+      {% else %}
+      <div class="summary-value">{{ profile.rental_count }} rental{{ '' if profile.rental_count == 1 else 's' }}</div>
+      <p class="panel-note mt-2 mb-0">Financial totals are visible to the owner only.</p>
+      {% endif %}
+    </div>
+    <div class="col-md-5">
+      <div class="summary-strip mb-0">
+        <div class="summary-item">
+          <div class="summary-label">Rentals</div>
+          <div class="summary-value">{{ profile.rental_count }}</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-label">Last activity</div>
+          <div class="summary-value small">{{ profile.last_activity.strftime('%Y-%m-%d') if profile.last_activity else '—' }}</div>
+        </div>
         {% if profile.show_financials %}
-        <div class="col-6 col-lg-3"><div class="text-muted small">Outstanding balance</div><div class="fs-5">{{ '%.2f'|format(profile.outstanding_balance) }}</div></div>
-        <div class="col-6 col-lg-3"><div class="text-muted small">Total business done</div><div class="fs-5">{{ '%.2f'|format(profile.total_business) }}</div></div>
+        <div class="summary-item">
+          <div class="summary-label">Total business done</div>
+          <div class="summary-value">{{ ui.money(profile.total_business) }}</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-label">Phone</div>
+          <div class="summary-value small">
+            {% if customer.phone %}<a href="tel:{{ customer.phone|replace(' ', '') }}">{{ customer.phone }}</a>{% else %}—{% endif %}
+          </div>
+        </div>
         {% endif %}
-        <div class="col-6 col-lg-3"><div class="text-muted small">Rentals</div><div class="fs-5">{{ profile.rental_count }}</div></div>
-        <div class="col-6 col-lg-3"><div class="text-muted small">Last activity</div><div class="fs-6">{{ profile.last_activity.strftime('%Y-%m-%d %H:%M') if profile.last_activity else '—' }}</div></div>
       </div>
-      {% if not profile.show_financials %}<p class="text-muted small mb-0 mt-2">Financial totals are visible to the owner only.</p>{% endif %}
-    </div></div>
+    </div>
   </div>
-</div>
+  <div class="d-flex gap-2 flex-wrap mt-3">
+    {% if current_user.role in ['owner', 'cashier'] %}<a class="btn btn-outline-primary" href="{{ url_for('sales.new_sale', customer_id=customer.id) }}">New sale</a>{% endif %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('customers.edit_customer', customer_id=customer.id) }}">{{ ui.icon('edit', 16) }} Edit details</a>
+  </div>
+</section>
 
-<div class="card card-body shadow-sm mb-3">
-  <h2 class="h6">Active and partially returned rentals</h2>
+<section class="panel" aria-labelledby="customerDetailsTitle">
+  <h2 class="panel-title" id="customerDetailsTitle">Customer details</h2>
+  <div class="row g-3">
+    <div class="col-md-4">
+      <div class="summary-label">Phone</div>
+      <div>
+        {% if customer.phone %}<a href="tel:{{ customer.phone|replace(' ', '') }}">{{ customer.phone }}</a>{% else %}—{% endif %}
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="summary-label">ID number</div>
+      <div>{{ customer.id_number or '—' }}</div>
+    </div>
+    <div class="col-md-4">
+      <div class="summary-label">Notes</div>
+      <div>{{ customer.notes or '—' }}</div>
+    </div>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="activeRentalsTitle">
+  <h2 class="panel-title" id="activeRentalsTitle">Active rentals</h2>
+  {% if profile.active_rentals %}
   <div class="table-responsive">
-    <table class="table table-sm mb-0">
-      <thead><tr><th>Rental</th><th>Status</th><th>Due</th><th>Items out</th>{% if profile.show_financials %}<th>Running charge</th>{% endif %}</tr></thead>
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Rental</th><th>Status</th><th>Due</th><th>Items out</th>{% if profile.show_financials %}<th class="money">Running charge</th>{% endif %}</tr></thead>
       <tbody>
       {% for rental, summary in profile.active_rentals %}
-        <tr>
-          <td><a href="{{ url_for('rentals.detail', rental_id=rental.id) }}">#{{ rental.id }}</a></td>
+        <tr class="table-row-link" data-href="{{ url_for('rentals.detail', rental_id=rental.id) }}">
+          <td class="row-title">Rental #{{ rental.id }}</td>
           <td>
-            {{ summary.status.replace('_', ' ') }}
-            {% if summary.overdue %}<span class="badge text-bg-danger">Overdue {{ summary.overdue_days }}d</span>{% endif %}
+            {{ ui.status_chip(summary.status) }}
+            {% if summary.overdue %}{{ ui.status_chip('overdue', 'Overdue ' ~ summary.overdue_days ~ 'd') }}{% endif %}
           </td>
           <td>{{ rental.due_at.strftime('%Y-%m-%d %H:%M') if rental.due_at else '—' }}</td>
           <td>{{ summary.items_out }}</td>
-          {% if profile.show_financials %}<td>{{ '%.2f'|format(summary.running_charge) }}</td>{% endif %}
+          {% if profile.show_financials %}<td class="money">{{ ui.money(summary.running_charge) }}</td>{% endif %}
         </tr>
-      {% else %}<tr><td colspan="{{ 5 if profile.show_financials else 4 }}" class="text-muted">No active rentals.</td></tr>{% endfor %}
+      {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
+  {% else %}
+  {{ ui.empty_state('No active rentals', 'Start a rental when this customer takes a tool.', 'New rental', url_for('rentals.new_rental', customer_id=customer.id) if current_user.role in ['owner', 'rental_clerk'] else None) }}
+  {% endif %}
+</section>
 
 {% if profile.show_financials %}
-<div class="card card-body shadow-sm mb-3">
-  <h2 class="h6">Unpaid credit sales</h2>
+<section class="panel" aria-labelledby="creditSalesTitle">
+  <h2 class="panel-title" id="creditSalesTitle">Unpaid credit sales</h2>
+  {% if profile.credit_sales %}
   <div class="table-responsive">
-    <table class="table table-sm mb-0">
-      <thead><tr><th>Sale</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead>
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Sale</th><th>Date</th><th class="money">Total</th><th class="money">Paid</th><th class="money">Balance</th></tr></thead>
       <tbody>
       {% for sale, balance in profile.credit_sales %}
-        <tr>
-          <td><a href="{{ url_for('sales.detail', sale_id=sale.id) }}">#{{ sale.id }}</a></td>
-          <td>{{ sale.created_at.strftime('%Y-%m-%d') }}</td>
-          <td>{{ '%.2f'|format(balance.total) }}</td>
-          <td>{{ '%.2f'|format(balance.paid) }}</td>
-          <td>{{ '%.2f'|format(balance.balance) }}</td>
+        <tr class="table-row-link" data-href="{{ url_for('sales.detail', sale_id=sale.id) }}">
+          <td class="row-title">Sale #{{ sale.id }}</td>
+          <td>{{ sale.created_at.strftime('%Y-%m-%d') if sale.created_at else '—' }}</td>
+          <td class="money">{{ ui.money(balance.total) }}</td>
+          <td class="money">{{ ui.money(balance.paid) }}</td>
+          <td class="money">{{ ui.money(balance.balance) }}</td>
         </tr>
-      {% else %}<tr><td colspan="5" class="text-muted">No unpaid credit sales.</td></tr>{% endfor %}
+      {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
+  {% else %}
+  {{ ui.empty_state('No unpaid credit sales', 'Sales paid in full do not appear here.', 'New sale', url_for('sales.new_sale', customer_id=customer.id)) }}
+  {% endif %}
+</section>
 {% endif %}
 
-<div class="card card-body shadow-sm">
-  <h2 class="h6">History</h2>
+<section class="panel" aria-labelledby="historyTitle">
+  <h2 class="panel-title" id="historyTitle">History</h2>
+  {% if profile.history %}
   <div class="table-responsive">
-    <table class="table table-sm mb-0">
-      <thead><tr><th>Date</th><th>Type</th><th>Record</th><th>Status</th>{% if profile.show_financials %}<th>Amount</th>{% endif %}</tr></thead>
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Date</th><th>Type</th><th>Record</th><th>Status</th>{% if profile.show_financials %}<th class="money">Amount</th>{% endif %}</tr></thead>
       <tbody>
       {% for item in profile.history %}
         <tr>
-          <td>{{ item.at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>{{ item.at.strftime('%Y-%m-%d %H:%M') if item.at else '—' }}</td>
           <td>{{ item.kind }}</td>
           <td>
-            {% if item.rental_id %}<a href="{{ url_for('rentals.detail', rental_id=item.rental_id) }}">{{ item.ref }}</a>{% endif %}
-            {% if item.sale_id %}<a href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">{{ item.ref }}</a>{% endif %}
+            {% if item.rental_id %}<a href="{{ url_for('rentals.detail', rental_id=item.rental_id) }}">Rental #{{ item.rental_id }}</a>{% endif %}
+            {% if item.sale_id %}<a href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">Sale #{{ item.sale_id }}</a>{% endif %}
           </td>
-          <td>{{ item.status.replace('_', ' ') }}</td>
-          {% if profile.show_financials %}<td>{{ '%.2f'|format(item.amount) }}</td>{% endif %}
+          <td>{{ ui.status_chip(item.status or 'inactive') }}</td>
+          {% if profile.show_financials %}<td class="money">{{ ui.money(item.amount) }}</td>{% endif %}
         </tr>
-      {% else %}<tr><td colspan="{{ 5 if profile.show_financials else 4 }}" class="text-muted">No history.</td></tr>{% endfor %}
+      {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
+  {% else %}
+  {{ ui.empty_state('No history yet', 'Rentals and sales for this customer will show here.') }}
+  {% endif %}
+</section>
 {% endblock %}

@@ -1,123 +1,135 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Record rental activity · ToolLedger{% endblock %}
+{% block page_title %}Record rental activity{% endblock %}
+{% block page_meta %}<p class="topbar-meta">Rental #{{ rental.id }} · {{ rental.customer.name }}</p>{% endblock %}
+{% block topbar_action %}<button class="btn btn-primary" type="submit" form="activityForm">Save rental activity</button>{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">Record rental activity — rental #{{ rental.id }}</h1>
+{{ ui.page_header('Record rental activity', 'Return tools and take payment in one step.', url_for('rentals.detail', rental_id=rental.id), 'Back to rental') }}
 
-<div class="card card-body shadow-sm mb-3">
-  <p class="mb-1"><strong>Customer:</strong> {{ rental.customer.name }}</p>
-  <p class="mb-1"><strong>Billed:</strong> {{ '%.2f'|format(summary.billed) }}</p>
-  <p class="mb-1"><strong>Paid:</strong> {{ '%.2f'|format(summary.paid) }}</p>
-  <p class="mb-3">
-    <strong>{{ 'Credit' if summary.credit > 0 else 'Balance' }}:</strong>
-    {{ '%.2f'|format(summary.credit if summary.credit > 0 else summary.balance) }}
-    <span class="text-muted small ms-2">{{ summary.items_out }} item{{ '' if summary.items_out == 1 else 's' }} out</span>
-  </p>
+<div class="summary-strip mb-3">
+  <div class="summary-item">
+    <div class="summary-label">Billed</div>
+    <div class="summary-value">{{ ui.money(summary.billed) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Paid</div>
+    <div class="summary-value">{{ ui.money(summary.paid) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">{{ 'Credit' if summary.credit > 0 else 'Balance' }}</div>
+    <div class="summary-value">{{ ui.money(summary.credit if summary.credit > 0 else summary.balance) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Items out</div>
+    <div class="summary-value">{{ summary.items_out }}</div>
+  </div>
+</div>
 
-  <form method="post">
-    <h2 class="h6">Return items</h2>
-    {% if summary.items_out == 0 %}
-      <div class="alert alert-light border small">All items are already returned.</div>
-    {% else %}
-      <p class="text-muted small">Only items with condition "ok" go back into stock. Damaged/lost items are billed and not restocked.</p>
-      <div class="row g-3 mb-3">
-        <div class="col-md-4">
-          <label class="form-label">Returned at</label>
-          <input name="returned_at" type="datetime-local" class="form-control">
-        </div>
-        <div class="col-md-8">
-          <label class="form-label">Return note</label>
-          <input name="return_note" class="form-control">
-        </div>
-      </div>
-      <div class="table-responsive mb-3">
-        <table class="table table-sm align-middle">
-          <thead><tr><th>Item</th><th>Out now</th><th style="width:110px">Qty returning</th><th style="width:140px">Condition</th><th style="width:140px">Damage charge</th></tr></thead>
-          <tbody>
-          {% for line in rental.items %}
-            {% set remaining = summary.remaining_by_line[line.id] %}
-            {% if remaining > 0 %}
-            <tr>
-              <input type="hidden" name="rental_item_id" value="{{ line.id }}">
-              <td>{{ line.item.name }}</td>
-              <td>{{ remaining }}</td>
-              <td><input name="qty" type="number" min="1" max="{{ remaining }}" class="form-control" placeholder="0"></td>
-              <td>
-                <select name="condition" class="form-select">
-                  <option value="ok">ok</option>
-                  <option value="damaged">damaged</option>
-                  <option value="lost">lost</option>
-                </select>
-              </td>
-              <td><input name="damage_charge" type="number" step="0.01" min="0" value="0.00" class="form-control"></td>
-            </tr>
-            {% endif %}
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endif %}
+<form method="post" id="activityForm" class="panel mb-3">
+  <h2 class="panel-title">Return items</h2>
+  {% if summary.items_out == 0 %}
+  {{ ui.empty_state('All items are already returned', 'You can still record a payment below.') }}
+  {% else %}
+  <p class="panel-note mb-3">Only items in good condition go back into stock. Damaged or lost items are billed and are not restocked.</p>
+  <div class="row g-3 mb-3">
+    <div class="col-md-4">
+      <label class="form-label" for="returnedAt">Returned at</label>
+      <input id="returnedAt" name="returned_at" type="datetime-local" class="form-control">
+    </div>
+    <div class="col-md-8">
+      <label class="form-label" for="returnNote">Return note</label>
+      <input id="returnNote" name="return_note" class="form-control">
+    </div>
+  </div>
+  <div class="table-responsive mb-4">
+    <table class="table align-middle">
+      <thead><tr><th>Item</th><th class="money">Out now</th><th class="money">Qty returning</th><th>Condition</th><th class="money">Damage charge</th></tr></thead>
+      <tbody>
+      {% for line in rental.items %}
+        {% set remaining = summary.remaining_by_line[line.id] %}
+        {% if remaining > 0 %}
+        <tr>
+          <input type="hidden" name="rental_item_id" value="{{ line.id }}">
+          <td class="row-title">{{ line.item.name }}</td>
+          <td class="money">{{ remaining }}</td>
+          <td><label class="visually-hidden" for="returnQty{{ line.id }}">Quantity returning for {{ line.item.name }}</label><input id="returnQty{{ line.id }}" name="qty" type="number" min="1" max="{{ remaining }}" class="form-control" placeholder="0"></td>
+          <td><label class="visually-hidden" for="returnCondition{{ line.id }}">Condition for {{ line.item.name }}</label><select id="returnCondition{{ line.id }}" name="condition" class="form-select"><option value="ok">Ok</option><option value="damaged">Damaged</option><option value="lost">Lost</option></select></td>
+          <td><label class="visually-hidden" for="damageCharge{{ line.id }}">Damage charge for {{ line.item.name }}</label><input id="damageCharge{{ line.id }}" name="damage_charge" type="number" step="0.01" min="0" value="0.00" class="form-control"></td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 
-    <h2 class="h6">Payment</h2>
-    <div class="row g-3 mb-3">
-      <div class="col-md-4">
-        <label class="form-label">Amount</label>
-        <input name="payment_amount" type="number" step="0.01" min="0" class="form-control" value="{{ '%.2f'|format(summary.balance if summary.balance > 0 else 0) }}">
-        <div class="form-check mt-2">
-          <input class="form-check-input" type="checkbox" name="pay_full" value="1" id="pay_full" checked>
-          <label class="form-check-label small" for="pay_full">Pay full balance after return</label>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Method</label>
-        <select name="payment_method" class="form-select">
-          <option value="cash">Cash</option>
-          <option value="card">Card</option>
-          <option value="credit">Credit</option>
-        </select>
-      </div>
-      <div class="col-md-5">
-        <label class="form-label">Payment note</label>
-        <input name="payment_note" class="form-control">
+  <h2 class="panel-title">Payment</h2>
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label" for="paymentAmount">Amount</label>
+      <input id="paymentAmount" name="payment_amount" type="number" step="0.01" min="0" class="form-control" value="{{ '%.2f'|format(summary.balance if summary.balance > 0 else 0) }}">
+      <div class="form-check mt-2">
+        <input class="form-check-input" type="checkbox" name="pay_full" value="1" id="payFull" checked>
+        <label class="form-check-label" for="payFull">Pay full balance after return</label>
       </div>
     </div>
-
-    <button class="btn btn-primary">Save rental activity</button>
-    <a class="btn btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
-  </form>
-</div>
+    <div class="col-md-3">
+      <label class="form-label" for="activityPaymentMethod">Method</label>
+      <select id="activityPaymentMethod" name="payment_method" class="form-select">
+        <option value="cash">Cash</option>
+        <option value="card">Card</option>
+        <option value="credit">Credit</option>
+      </select>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label" for="paymentNote">Payment note</label>
+      <input id="paymentNote" name="payment_note" class="form-control">
+    </div>
+  </div>
+  <a class="btn btn-outline-secondary mt-3" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
+</form>
 
 {% if current_user.role == 'owner' %}
-<div class="card card-body shadow-sm">
-  <h2 class="h6">Change existing records</h2>
-  {% for event in active_returns %}
-    <div class="border-bottom py-2">
-      <strong>Return #{{ event.id }}</strong>
-      <span class="text-muted small">{{ event.returned_at.strftime('%Y-%m-%d %H:%M') }}</span>
-      <form method="post" action="{{ url_for('rentals.void_return_route', return_id=event.id) }}" class="d-flex gap-1 mt-2">
-        <input name="reason" class="form-control form-control-sm" placeholder="Void reason" required style="width:260px">
-        <button class="btn btn-outline-danger btn-sm">Void return</button>
-      </form>
-    </div>
-  {% endfor %}
-  {% for payment in active_payments %}
-    <div class="border-bottom py-2">
-      <strong>Payment #{{ payment.id }}</strong>
-      <span class="text-muted small">{{ '%.2f'|format(payment.amount) }} — {{ payment.paid_at.strftime('%Y-%m-%d %H:%M') }}</span>
-      <form method="post" action="{{ url_for('rentals.void_payment_route', payment_id=payment.id) }}" class="d-flex gap-1 mt-2">
-        <input name="reason" class="form-control form-control-sm" placeholder="Void reason" required style="width:260px">
-        <button class="btn btn-outline-danger btn-sm">Void payment</button>
-      </form>
-    </div>
-  {% endfor %}
-  {% if not active_returns and not active_payments %}
-    <p class="text-muted small mb-0">No active return or payment records.</p>
+<section class="panel" aria-labelledby="existingRecordsTitle">
+  <h2 class="panel-title" id="existingRecordsTitle">Change existing records</h2>
+  {% if active_returns or active_payments %}
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th>Record</th><th>When</th><th class="money">Amount</th><th></th></tr></thead>
+      <tbody>
+      {% for event in active_returns %}
+      <tr>
+        <td class="row-title">Return #{{ event.id }}</td>
+        <td>{{ event.returned_at.strftime('%Y-%m-%d %H:%M') if event.returned_at else '—' }}</td>
+        <td class="money">—</td>
+        <td><button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#recordVoidReturn{{ event.id }}">Void return</button></td>
+      </tr>
+      {% endfor %}
+      {% for payment in active_payments %}
+      <tr>
+        <td class="row-title">Payment #{{ payment.id }}</td>
+        <td>{{ payment.paid_at.strftime('%Y-%m-%d %H:%M') if payment.paid_at else '—' }}</td>
+        <td class="money">{{ ui.money(payment.amount) }}</td>
+        <td><button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#recordVoidPayment{{ payment.id }}">Void payment</button></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ ui.empty_state('No active records', 'Return and payment records will appear here for voiding.') }}
   {% endif %}
-</div>
+</section>
+
+{% for event in active_returns %}
+  {{ ui.confirm_modal('recordVoidReturn' ~ event.id, 'Void return', 'This removes the return from rental totals and restores the item to stock.', url_for('rentals.void_return_route', return_id=event.id), 'Void return', 'Reason for void') }}
+{% endfor %}
+{% for payment in active_payments %}
+  {{ ui.confirm_modal('recordVoidPayment' ~ payment.id, 'Void payment', 'This removes the payment from the rental balance.', url_for('rentals.void_payment_route', payment_id=payment.id), 'Void payment', 'Reason for void') }}
+{% endfor %}
 {% endif %}
-<script>
-  const now = new Date();
-  const pad = n => String(n).padStart(2,'0');
-  const local = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  const out = document.querySelector('[name=returned_at]');
-  if (out && !out.value) out.value = local;
-</script>
+{% endblock %}
+{% block scripts %}
+<script>window.uiSetDefaultDateTime('returned_at');</script>
 {% endblock %}

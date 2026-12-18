@@ -1,0 +1,151 @@
+(function () {
+  const categories = ['success', 'danger', 'warning', 'info'];
+
+  function formatMoney(value) {
+    const number = Number(value) || 0;
+    return 'Rs. ' + number.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function localDateTime() {
+    const now = new Date();
+    const pad = function (value) { return String(value).padStart(2, '0'); };
+    return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+      'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  }
+
+  window.uiSetDefaultDateTime = function (name) {
+    const input = document.querySelector('[name="' + name + '"]');
+    if (input && !input.value) input.value = localDateTime();
+  };
+
+  window.uiInitCustomerSearch = function (selector) {
+    const select = document.querySelector(selector);
+    if (!select) return null;
+    if (!window.TomSelect) return null;
+    return new window.TomSelect(select, {
+      create: false,
+      maxItems: 1,
+      allowEmptyOption: true,
+      placeholder: select.dataset.placeholder || 'Search customers',
+    });
+  };
+
+  window.uiAddCustomerOption = function (instance, select, id, name) {
+    const value = String(id);
+    const exists = Array.from(select.options).some(function (option) { return option.value === value; });
+    if (!exists) select.add(new Option(name, value, true, true));
+    if (instance && typeof instance.addOption === 'function') {
+      instance.addOption({ value: value, text: name });
+      instance.setValue(value);
+    } else {
+      select.value = value;
+    }
+  };
+
+  window.uiInitLineItems = function (options) {
+    const root = document.querySelector(options.root || '[data-line-items]');
+    const tbody = root && root.querySelector('tbody');
+    const template = document.getElementById(options.templateId || 'itemRowTemplate');
+    const addButton = document.querySelector(options.addButton || '[data-add-row]');
+    const totalTarget = document.querySelector(options.totalTarget || '[data-line-total]');
+    const discount = document.querySelector(options.discountInput || '[name="discount"]');
+    if (!root || !tbody || !template || !addButton || !totalTarget) return;
+
+    function rowTotal(row) {
+      const select = row.querySelector('select[name="item_id"]');
+      const quantity = row.querySelector('input[name="quantity"]');
+      const option = select && select.selectedOptions[0];
+      const price = option ? Number(option.getAttribute(options.priceKey || 'data-price') || 0) : 0;
+      const count = quantity ? Number(quantity.value || 0) : 0;
+      return price * count;
+    }
+
+    function update() {
+      let total = 0;
+      Array.prototype.forEach.call(tbody.querySelectorAll('tr'), function (row) {
+        total += rowTotal(row);
+      });
+      if (discount) total -= Number(discount.value || 0);
+      if (total < 0) total = 0;
+      totalTarget.textContent = formatMoney(total);
+    }
+
+    root.addEventListener('change', update);
+    root.addEventListener('input', update);
+    addButton.addEventListener('click', function () {
+      const row = template.content.firstElementChild.cloneNode(true);
+      tbody.append(row);
+      update();
+      const select = row.querySelector('select');
+      if (select) select.focus();
+    });
+    tbody.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-remove-row]');
+      if (!button) return;
+      const row = button.closest('tr');
+      const rows = tbody.querySelectorAll('tr');
+      if (rows.length > 1) {
+        row.remove();
+      } else {
+        const quantity = row.querySelector('input[name="quantity"]');
+        const select = row.querySelector('select');
+        if (quantity) quantity.value = '';
+        if (select) select.selectedIndex = 0;
+      }
+      update();
+    });
+    update();
+  };
+
+  window.uiInitRowLinks = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('tr[data-href]'), function (row) {
+      row.setAttribute('tabindex', '0');
+      function open() { window.location.href = row.dataset.href; }
+      row.addEventListener('click', function (event) {
+        if (event.target.closest('a, button, input, select, label')) return;
+        open();
+      });
+      row.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      });
+    });
+  };
+
+  window.uiInitSearchFilter = function (inputSelector, rowSelector) {
+    const input = document.querySelector(inputSelector);
+    const rows = document.querySelectorAll(rowSelector);
+    if (!input) return;
+    input.addEventListener('input', function () {
+      const term = input.value.trim().toLowerCase();
+      Array.prototype.forEach.call(rows, function (row) {
+        row.classList.toggle('d-none', term !== '' && row.textContent.toLowerCase().indexOf(term) === -1);
+      });
+    });
+  };
+
+  window.uiToast = function (message, category) {
+    const container = document.getElementById('toastContainer');
+    const type = categories.includes(category) ? category : 'info';
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-' + type;
+    toast.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+
+    const body = document.createElement('div');
+    body.className = 'toast-body d-flex align-items-start gap-2';
+    const text = document.createElement('div');
+    text.className = 'flex-grow-1';
+    text.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn-close';
+    close.setAttribute('data-bs-dismiss', 'toast');
+    close.setAttribute('aria-label', 'Close');
+    body.append(text, close);
+    toast.append(body);
+    container.append(toast);
+    window.bootstrap.Toast.getOrCreateInstance(toast, { autohide: true, delay: 4500 }).show();
+  };
+})();

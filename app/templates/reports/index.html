@@ -1,50 +1,89 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Dashboard · ToolLedger{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_meta %}<p class="topbar-meta">Today at a glance</p>{% endblock %}
+{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('rentals.new_rental') }}">{{ ui.icon('plus', 18) }} New rental</a>{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">Reports</h1>
-<div class="row g-3">
-  <div class="col-md-4">
-    <div class="card shadow-sm"><div class="card-body">
-      <div class="text-muted small">Sales total (completed)</div>
-      <div class="fs-4">{{ '%.2f'|format(sales_total) }}</div>
-    </div></div>
+{% set owed = namespace(value=0) %}
+{% for entry in overdue_rentals %}
+  {% if entry.summary.balance > 0 %}{% set owed.value = owed.value + entry.summary.balance %}{% endif %}
+{% endfor %}
+{{ ui.page_header('Dashboard', 'Out right now, with the most urgent tools first.') }}
+
+<section class="panel" aria-labelledby="outRightNowTitle">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 class="panel-title mb-0" id="outRightNowTitle">Out right now</h2>
+    <span class="muted small">{{ overdue_rentals|length }} overdue · {{ rentals_active }} active</span>
   </div>
-  <div class="col-md-4">
-    <div class="card shadow-sm"><div class="card-body">
-      <div class="text-muted small">Active rentals</div>
-      <div class="fs-4">{{ rentals_active }}</div>
-    </div></div>
+  {% if overdue_rentals %}
+  <div class="board">
+    {% for entry in overdue_rentals %}
+    <article class="board-card is-overdue">
+      <div class="board-card__head">
+        <div>
+          <h3 class="board-card__title">{{ entry.customer.name }}</h3>
+          <div class="board-card__meta">Rental #{{ entry.rental.id }}</div>
+        </div>
+        {{ ui.status_chip('overdue', 'Overdue ' ~ entry.days_overdue ~ 'd') }}
+      </div>
+      <div class="board-card__meta">
+        {{ entry.items_out }} item{{ '' if entry.items_out == 1 else 's' }} still out · due {{ entry.due_at.strftime('%Y-%m-%d') if entry.due_at else '—' }}
+      </div>
+      <div class="board-card__footer">
+        {% if entry.customer.phone %}
+        <a class="call-link" href="tel:{{ entry.customer.phone|replace(' ', '') }}">{{ ui.icon('phone', 18) }} Call customer</a>
+        {% else %}<span class="muted small">No phone on file</span>{% endif %}
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('rentals.detail', rental_id=entry.rental.id) }}">View rental</a>
+      </div>
+    </article>
+    {% endfor %}
   </div>
-  <div class="col-md-4">
-    <div class="card shadow-sm"><div class="card-body">
-      <div class="text-muted small">Returned (unpaid)</div>
-      <div class="fs-4">{{ rentals_returned_unpaid }}</div>
-    </div></div>
+  {% else %}
+  {{ ui.empty_state('Nothing is overdue', 'Every tool that is out is due back on time.', 'Open rentals', url_for('rentals.list_rentals')) }}
+  {% endif %}
+</section>
+
+<div class="figure-grid" aria-label="Small figures">
+  <div class="figure-card">
+    <div class="figure-label">Owed amount</div>
+    <div class="figure-value">{{ ui.money(owed.value) }}</div>
+    <div class="muted small">On overdue rentals</div>
   </div>
-  <div class="col-md-4">
-    <div class="card shadow-sm"><div class="card-body">
-      <div class="text-muted small">Overdue rentals</div>
-      <div class="fs-4">{{ overdue_rentals|length }}</div>
-    </div></div>
+  <div class="figure-card">
+    <div class="figure-label">Today's income</div>
+    <div class="figure-value">{{ ui.money(sales_total) }}</div>
+    <div class="muted small">Completed sales total</div>
+  </div>
+  <div class="figure-card">
+    <div class="figure-label">Returned (unpaid)</div>
+    <div class="figure-value">{{ rentals_returned_unpaid }}</div>
+    <div class="muted small">Ready for payment</div>
   </div>
 </div>
-<div class="card card-body shadow-sm mt-3">
-  <h2 class="h6">Overdue rentals</h2>
+
+<section class="panel mt-3" aria-labelledby="overdueTitle">
+  <h2 class="panel-title" id="overdueTitle">Overdue rentals</h2>
   <div class="table-responsive">
-    <table class="table table-sm mb-0">
-      <thead><tr><th>Customer</th><th>Phone</th><th>Due date</th><th>Days overdue</th><th>Items still out</th><th></th></tr></thead>
+    <table class="table table-hover">
+      <thead><tr><th>Customer</th><th>Phone</th><th>Due date</th><th>Days overdue</th><th class="money">Balance</th><th></th></tr></thead>
       <tbody>
       {% for entry in overdue_rentals %}
-        <tr>
-          <td>{{ entry.customer.name }}</td>
-          <td>{{ entry.customer.phone or '—' }}</td>
+        <tr class="table-row-link" data-href="{{ url_for('rentals.detail', rental_id=entry.rental.id) }}">
+          <td class="row-title">{{ entry.customer.name }}</td>
+          <td>
+            {% if entry.customer.phone %}<a href="tel:{{ entry.customer.phone|replace(' ', '') }}">{{ entry.customer.phone }}</a>{% else %}—{% endif %}
+          </td>
           <td>{{ entry.due_at.strftime('%Y-%m-%d %H:%M') if entry.due_at else '—' }}</td>
-          <td><span class="badge text-bg-danger">{{ entry.days_overdue }}</span></td>
-          <td>{{ entry.items_out }}</td>
-          <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=entry.rental.id) }}">View</a></td>
+          <td>{{ ui.status_chip('overdue', entry.days_overdue ~ 'd') }}</td>
+          <td class="money">{{ ui.money(entry.summary.balance) }}</td>
+          <td><a href="{{ url_for('rentals.detail', rental_id=entry.rental.id) }}">View</a></td>
         </tr>
-      {% else %}<tr><td colspan="6" class="text-muted">No overdue rentals.</td></tr>{% endfor %}
+      {% else %}
+        <tr><td colspan="6">No overdue rentals right now.</td></tr>
+      {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
+</section>
 {% endblock %}

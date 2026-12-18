@@ -1,11 +1,27 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}{{ 'Edit customer' if customer else 'New customer' }} · ToolLedger{% endblock %}
+{% block page_title %}{{ 'Edit customer' if customer else 'New customer' }}{% endblock %}
+{% block topbar_action %}<button class="btn btn-primary" type="submit" form="customerForm">Save customer</button>{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">{{ 'Edit customer' if customer else 'New customer' }}</h1>
-<form method="post" class="card card-body shadow-sm" style="max-width: 640px;">
-  <div class="mb-3"><label class="form-label">Name</label><input name="name" class="form-control" required value="{{ customer.name if customer else '' }}"></div>
-  <div class="mb-3"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ customer.phone if customer and customer.phone else '' }}"></div>
-  <div class="mb-3"><label class="form-label">ID / Document no.</label><input name="id_number" class="form-control" value="{{ customer.id_number if customer and customer.id_number else '' }}"></div>
-  <div class="mb-3"><label class="form-label">Notes</label><textarea name="notes" class="form-control" rows="2">{{ customer.notes if customer and customer.notes else '' }}</textarea></div>
-  <div><button class="btn btn-primary">Save</button> <a class="btn btn-outline-secondary" href="{{ url_for('customers.list_customers') }}">Cancel</a></div>
+{{ ui.page_header('Edit customer' if customer else 'New customer', 'Keep contact details ready for calls and records.', url_for('customers.list_customers'), 'Back to customers') }}
+<form method="post" id="customerForm" class="panel" style="max-width: 680px;">
+  <div class="mb-3">
+    <label class="form-label" for="customerName">Name</label>
+    <input id="customerName" name="name" class="form-control" required value="{{ customer.name if customer else '' }}">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="customerPhone">Phone</label>
+    <input id="customerPhone" name="phone" class="form-control" value="{{ customer.phone if customer and customer.phone else '' }}">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="customerIdNumber">ID / document number</label>
+    <input id="customerIdNumber" name="id_number" class="form-control" value="{{ customer.id_number if customer and customer.id_number else '' }}">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="customerNotes">Notes</label>
+    <textarea id="customerNotes" name="notes" class="form-control" rows="2">{{ customer.notes if customer and customer.notes else '' }}</textarea>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('customers.list_customers') }}">Cancel</a>
 </form>
 {% endblock %}

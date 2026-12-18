@@ -1,15 +1,21 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}{{ title }} · ToolLedger{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">{{ title }} #{{ obj.id }}</h1>
-<div class="card card-body shadow-sm" style="max-width: 540px;">
-  <p class="text-muted small">Owner-only action. The reason is stored in the audit log.</p>
+{{ ui.page_header(title ~ ' #' ~ obj.id, 'Owner-only action. The reason is stored in the audit log.', back_url, 'Cancel') }}
+<section class="panel" style="max-width: 620px;">
+  <div class="d-flex align-items-start gap-2 mb-3">
+    {{ ui.icon('warning', 22) }}
+    <p class="panel-note mb-0">This changes the rental totals. Add a short reason before continuing.</p>
+  </div>
   <form method="post">
     <div class="mb-3">
-      <label class="form-label">Reason</label>
-      <input name="reason" class="form-control" required autofocus>
+      <label class="form-label" for="voidReason">Reason</label>
+      <input id="voidReason" name="reason" class="form-control" required autofocus>
     </div>
-    <button class="btn btn-danger">Void {{ entity }}</button>
-    <a class="btn btn-outline-secondary" href="{{ back_url }}">Cancel</a>
+    <button type="submit" class="btn btn-outline-danger">Void {{ entity }}</button>
+    <a class="btn btn-outline-secondary" href="{{ back_url }}">Back</a>
   </form>
-</div>
+</section>
 {% endblock %}

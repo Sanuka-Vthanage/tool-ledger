@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Page not found · ToolLedger{% endblock %}
+{% block content %}
+{{ ui.page_header("We couldn't find that page", 'The link may be old, or the record may have been removed.', url_for('index') if current_user.is_authenticated else url_for('auth.login'), 'Go to dashboard' if current_user.is_authenticated else 'Go to sign in', '404') }}
+{{ ui.empty_state('This page is not available', 'Try the dashboard or open the section you need from the menu.', 'Go to dashboard' if current_user.is_authenticated else 'Go to sign in', url_for('index') if current_user.is_authenticated else url_for('auth.login')) }}
+{% endblock %}

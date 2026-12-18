@@ -1,0 +1,13 @@
+{
+  "name": "tool-ledger-assets",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "copy-assets": "node copy-assets.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/archivo": "5.3.1",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "tom-select": "^2.4.1"
+  }
+}

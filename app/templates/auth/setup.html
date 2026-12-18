@@ -1,18 +1,21 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Create owner account · ToolLedger{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6 col-lg-5">
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h1 class="h4 mb-3">Create owner account</h1>
-        <form method="post">
-          <div class="mb-3"><label class="form-label">Full name</label><input name="full_name" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label">Username</label><input name="username" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label">Password</label><input name="password" type="password" class="form-control" minlength="6" required></div>
-          <button class="btn btn-primary w-100">Create owner</button>
-        </form>
-      </div>
-    </div>
+{{ ui.page_header('Create owner account', 'Set up the first shop account.') }}
+<form method="post">
+  <div class="mb-3">
+    <label class="form-label" for="setupFullName">Full name</label>
+    <input id="setupFullName" name="full_name" class="form-control" required autofocus>
   </div>
-</div>
+  <div class="mb-3">
+    <label class="form-label" for="setupUsername">Username</label>
+    <input id="setupUsername" name="username" class="form-control" autocomplete="username" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="setupPassword">Password</label>
+    <input id="setupPassword" name="password" type="password" class="form-control" autocomplete="new-password" minlength="6" required>
+  </div>
+  <button class="btn btn-primary" type="submit">Create owner</button>
+</form>
 {% endblock %}

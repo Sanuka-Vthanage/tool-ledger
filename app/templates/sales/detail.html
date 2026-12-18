@@ -1,28 +1,55 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Sale #{{ sale.id }} · ToolLedger{% endblock %}
+{% block page_title %}Sale #{{ sale.id }}{% endblock %}
+{% block page_meta %}<p class="topbar-meta">{{ sale.created_at.strftime('%Y-%m-%d %H:%M') if sale.created_at else '' }}</p>{% endblock %}
+{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('sales.new_sale') }}">{{ ui.icon('plus', 18) }} New sale</a>{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h4 mb-0">Sale #{{ sale.id }}</h1>
-  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('sales.list_sales') }}">Back</a>
+{{ ui.page_header('Sale #' ~ sale.id, 'Line items and payment details.', url_for('sales.list_sales'), 'Back to sales') }}
+
+<div class="summary-strip">
+  <div class="summary-item">
+    <div class="summary-label">Customer</div>
+    <div class="summary-value">{{ sale.customer.name if sale.customer else 'Walk-in' }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Payment method</div>
+    <div class="summary-value">{{ (sale.payment_method or '—')|capitalize }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Status</div>
+    <div class="summary-value">{{ ui.status_chip(sale.status) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Sale total</div>
+    <div class="summary-value">{{ ui.money(sale.total) }}</div>
+  </div>
 </div>
-<div class="card card-body shadow-sm">
-  <p class="mb-1"><strong>Customer:</strong> {{ sale.customer.name if sale.customer else 'Walk-in' }}</p>
-  <p class="mb-1"><strong>Date:</strong> {{ sale.created_at.strftime('%Y-%m-%d %H:%M') if sale.created_at else '' }}</p>
-  <p class="mb-1"><strong>Payment:</strong> {{ sale.payment_method }}</p>
-  <p class="mb-3"><strong>Status:</strong> {{ sale.status }}</p>
+
+<section class="panel">
+  <h2 class="panel-title">Items</h2>
   <div class="table-responsive">
-    <table class="table table-sm">
-      <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
+    <table class="table align-middle">
+      <thead><tr><th>Item</th><th class="money">Unit price</th><th class="money">Qty</th><th class="money">Line total</th></tr></thead>
       <tbody>
       {% for line in sale.items %}
-      <tr><td>{{ line.item.name }}</td><td>{{ line.quantity }}</td><td>{{ '%.2f'|format(line.unit_price) }}</td><td>{{ '%.2f'|format(line.line_total) }}</td></tr>
+      <tr>
+        <td class="row-title">{{ line.item.name }}</td>
+        <td class="money">{{ ui.money(line.unit_price) }}</td>
+        <td class="money">{{ line.quantity }}</td>
+        <td class="money">{{ ui.money(line.line_total) }}</td>
+      </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
-  <div class="text-end">
-    <div>Subtotal: {{ '%.2f'|format(sale.subtotal) }}</div>
-    <div>Discount: {{ '%.2f'|format(sale.discount) }}</div>
-    <div class="fs-5"><strong>Total: {{ '%.2f'|format(sale.total) }}</strong></div>
+  {% if sale.note %}<p class="panel-note mt-3 mb-0">Note: {{ sale.note }}</p>{% endif %}
+  <div class="row justify-content-end mt-3">
+    <div class="col-12 col-md-5">
+      <div class="d-flex justify-content-between"><span class="muted">Subtotal</span>{{ ui.money(sale.subtotal) }}</div>
+      <div class="d-flex justify-content-between"><span class="muted">Discount</span>{{ ui.money(sale.discount) }}</div>
+      <div class="d-flex justify-content-between border-top pt-2 mt-2"><strong>Total</strong>{{ ui.money(sale.total, 'large') }}</div>
+    </div>
   </div>
-</div>
+</section>
 {% endblock %}

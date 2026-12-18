@@ -1,36 +1,52 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Rentals · ToolLedger{% endblock %}
+{% block page_title %}Rentals{% endblock %}
+{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('rentals.new_rental') }}">{{ ui.icon('plus', 18) }} New rental</a>{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h4 mb-0">Rentals</h1>
-  <a class="btn btn-primary btn-sm" href="{{ url_for('rentals.new_rental') }}">New rental</a>
-</div>
-<div class="mb-3">
+{{ ui.page_header('Rentals', 'Tools out, returns, and payments at a glance.') }}
+<div class="filter-bar" aria-label="Filter rentals">
   <a class="btn btn-sm {% if not status %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals') }}">All</a>
-  <a class="btn btn-sm {% if status=='active' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='active') }}">Active</a>
-  <a class="btn btn-sm {% if status=='partially_returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='partially_returned') }}">Partially returned</a>
-  <a class="btn btn-sm {% if status=='returned_unpaid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned_unpaid') }}">Returned unpaid</a>
-  <a class="btn btn-sm {% if status=='paid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='paid') }}">Paid</a>
+  <a class="btn btn-sm {% if status == 'active' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='active') }}">Active</a>
+  <a class="btn btn-sm {% if status == 'partially_returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='partially_returned') }}">Partially returned</a>
+  <a class="btn btn-sm {% if status == 'returned_unpaid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned_unpaid') }}">Returned unpaid</a>
+  <a class="btn btn-sm {% if status == 'paid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='paid') }}">Paid</a>
 </div>
-<div class="table-responsive">
-<table class="table table-sm table-striped bg-white">
-  <thead><tr><th>#</th><th>Customer</th><th>Out</th><th>Due</th><th>Status</th><th>Billed</th><th></th></tr></thead>
-  <tbody>
-  {% for r in rentals %}
-  {% set summary = summaries[r.id] %}
-  <tr>
-    <td>{{ r.id }}</td>
-    <td>{{ r.customer.name }}</td>
-    <td>{{ r.rented_out_at.strftime('%Y-%m-%d') }}</td>
-    <td>{{ r.due_at.strftime('%Y-%m-%d') if r.due_at else '—' }}</td>
-    <td>
-      <span class="badge text-bg-{{ 'success' if summary.status=='paid' else 'info' if summary.status=='returned_unpaid' else 'warning' if summary.status=='partially_returned' else 'secondary' }}">{{ summary.status.replace('_', ' ') }}</span>
-      {% if summary.overdue %}<span class="badge text-bg-danger">Overdue {{ summary.overdue_days }}d</span>{% endif %}
-    </td>
-    <td>{{ '%.2f'|format(summary.billed) }}</td>
-    <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=r.id) }}">View</a></td>
-  </tr>
-  {% else %}<tr><td colspan="7" class="text-muted">No rentals.</td></tr>{% endfor %}
-  </tbody>
-</table>
+<form class="search-bar" onsubmit="return false;">
+  <label class="visually-hidden" for="rentalSearch">Search rentals</label>
+  <input id="rentalSearch" class="form-control" placeholder="Search by rental, customer or date">
+  <button class="btn btn-outline-secondary" type="button">{{ ui.icon('search', 18) }} Search</button>
+</form>
+
+{% if rentals %}
+<div class="panel">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Rental</th><th>Customer</th><th>Out</th><th>Due</th><th>Status</th><th class="money">Billed</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rentals %}
+      {% set summary = summaries[r.id] %}
+      <tr class="table-row-link" data-rental-row data-href="{{ url_for('rentals.detail', rental_id=r.id) }}">
+        <td class="row-title">Rental #{{ r.id }}</td>
+        <td>{{ r.customer.name }}</td>
+        <td>{{ r.rented_out_at.strftime('%Y-%m-%d') if r.rented_out_at else '—' }}</td>
+        <td>{{ r.due_at.strftime('%Y-%m-%d') if r.due_at else '—' }}</td>
+        <td>
+          {{ ui.status_chip(summary.status) }}
+          {% if summary.overdue %}{{ ui.status_chip('overdue', 'Overdue ' ~ summary.overdue_days ~ 'd') }}{% endif %}
+        </td>
+        <td class="money">{{ ui.money(summary.billed) }}</td>
+        <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=r.id) }}">View</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
+{% else %}
+{{ ui.empty_state('No rentals found', 'Start a rental or change the status filter.', 'New rental', url_for('rentals.new_rental')) }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>window.uiInitSearchFilter('#rentalSearch', '[data-rental-row]');</script>
 {% endblock %}

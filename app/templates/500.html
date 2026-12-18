@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Something went wrong · ToolLedger{% endblock %}
+{% block content %}
+{{ ui.page_header('Something went wrong', 'The request could not be completed. Your saved records are safe.', url_for('index') if current_user.is_authenticated else url_for('auth.login'), 'Go to dashboard' if current_user.is_authenticated else 'Go to sign in', '500') }}
+{{ ui.empty_state('Try that again', 'If it keeps happening, ask the shop administrator to check the system.', 'Go to dashboard' if current_user.is_authenticated else 'Go to sign in', url_for('index') if current_user.is_authenticated else url_for('auth.login')) }}
+{% endblock %}

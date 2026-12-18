@@ -1,55 +1,72 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}New rental · ToolLedger{% endblock %}
+{% block page_title %}New rental{% endblock %}
+{% block topbar_action %}<button class="btn btn-primary" type="submit" form="rentalForm">Create rental</button>{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">New rental</h1>
-<form method="post" class="card card-body shadow-sm">
-  <div class="row g-3 mb-2">
-    <div class="col-md-4">
-      <label class="form-label">Customer</label>
+{{ ui.page_header('New rental', 'Choose a customer and the tools going out.', url_for('rentals.list_rentals'), 'Back to rentals') }}
+<form method="post" id="rentalForm" class="panel" data-line-items>
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <label class="form-label" for="customerSelect">Customer</label>
       <div class="d-flex gap-2 align-items-start">
-        <select name="customer_id" id="customerSelect" class="form-select" required>
-          <option value="">-- select --</option>
-          {% for c in customers %}
-          <option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-          {% endfor %}
+        <select name="customer_id" id="customerSelect" class="form-select" data-placeholder="Search customers" required>
+          <option value="">Select a customer</option>
+          {% for c in customers %}<option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}
         </select>
         <button type="button" class="btn btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#newCustomerModal">+ New customer</button>
       </div>
     </div>
-    <div class="col-md-4">
-      <label class="form-label">Rented out at</label>
-      <input name="rented_out_at" type="datetime-local" class="form-control" required>
+    <div class="col-lg-3">
+      <label class="form-label" for="rentedOutAt">Rented out at</label>
+      <input id="rentedOutAt" name="rented_out_at" type="datetime-local" class="form-control" required>
     </div>
-    <div class="col-md-4">
-      <label class="form-label">Due at <span class="text-muted small fw-normal">(optional)</span></label>
-      <input name="due_at" type="datetime-local" class="form-control">
+    <div class="col-lg-2">
+      <label class="form-label" for="dueAt">Due at <span class="muted small fw-normal">(optional)</span></label>
+      <input id="dueAt" name="due_at" type="datetime-local" class="form-control">
+    </div>
+    <div class="col-lg-2 d-flex align-items-end">
+      <div class="w-100 text-lg-end">
+        <div class="summary-label">Estimated daily charge</div>
+        <div class="line-total" data-line-total>{{ ui.money(0) }}</div>
+      </div>
     </div>
   </div>
-  <div class="table-responsive">
-    <table class="table table-sm align-middle">
-      <thead><tr><th style="min-width:260px">Item</th><th style="width:120px">Qty</th></tr></thead>
-      <tbody>
-      {% for i in range(5) %}
-      <tr>
-        <td>
-          <select name="item_id" class="form-select">
-            <option value="">-- select item --</option>
-            {% for item in items %}
-            <option value="{{ item.id }}">{{ item.name }} ({{ item.sku }}) - Stock {{ item.stock_on_hand }} - {{ '%.2f'|format(item.rent_daily_rate) }}/day</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><input name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+
+  <div class="mt-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <h2 class="panel-title mb-0">Items</h2>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-add-row>{{ ui.icon('plus', 16) }} Add item</button>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead><tr><th>Item</th><th style="width: 120px">Qty</th><th style="width: 56px"></th></tr></thead>
+        <tbody>
+          <tr>
+            <td>
+              <label class="visually-hidden" for="rentalItem1">Item</label>
+              <select id="rentalItem1" name="item_id" class="form-select">
+                <option value="">Select an item</option>
+                {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.rent_daily_rate }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.rent_daily_rate) }}/day</option>{% endfor %}
+              </select>
+            </td>
+            <td><label class="visually-hidden" for="rentalQty1">Quantity</label><input id="rentalQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+            <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
-  <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
-  <div><button class="btn btn-primary">Create rental (Active)</button> <a class="btn btn-outline-secondary" href="{{ url_for('rentals.list_rentals') }}">Cancel</a></div>
+
+  <div class="mb-3">
+    <label class="form-label" for="rentalNote">Note</label>
+    <input id="rentalNote" name="note" class="form-control">
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('rentals.list_rentals') }}">Cancel</a>
 </form>
 
-<div class="modal fade" id="newCustomerModal" tabindex="-1" aria-labelledby="newCustomerModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
+<div class="modal" id="newCustomerModal" tabindex="-1" aria-labelledby="newCustomerModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <form id="newCustomerForm">
         <div class="modal-header">
@@ -57,20 +74,18 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <div id="newCustomerGeneralError" class="alert alert-danger d-none"></div>
-          <div id="newCustomerSuccess" class="alert alert-success d-none">Customer added.</div>
           <div class="mb-3">
-            <label class="form-label">Name</label>
+            <label class="form-label" for="newCustomerName">Name</label>
             <input name="name" id="newCustomerName" class="form-control" required>
             <div id="nameError" class="invalid-feedback"></div>
           </div>
           <div class="mb-3">
-            <label class="form-label">Phone</label>
+            <label class="form-label" for="newCustomerPhone">Phone</label>
             <input name="phone" id="newCustomerPhone" class="form-control">
             <div id="phoneError" class="invalid-feedback"></div>
           </div>
           <div class="mb-3">
-            <label class="form-label">ID number</label>
+            <label class="form-label" for="newCustomerIdNumber">ID number</label>
             <input name="id_number" id="newCustomerIdNumber" class="form-control">
             <div id="idNumberError" class="invalid-feedback"></div>
           </div>
@@ -84,82 +99,80 @@
   </div>
 </div>
 
+<template id="rentalRowTemplate">
+  <tr>
+    <td>
+      <label class="visually-hidden">Item</label>
+      <select name="item_id" class="form-select">
+        <option value="">Select an item</option>
+        {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.rent_daily_rate }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.rent_daily_rate) }}/day</option>{% endfor %}
+      </select>
+    </td>
+    <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+    <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
+  </tr>
+</template>
+{% endblock %}
+{% block scripts %}
 <script>
-  const now = new Date();
-  const pad = n => String(n).padStart(2,'0');
-  const local = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  const out = document.querySelector('[name=rented_out_at]');
-  if (out && !out.value) out.value = local;
+window.uiSetDefaultDateTime('rented_out_at');
+const customerSelect = document.getElementById('customerSelect');
+const customerInstance = window.uiInitCustomerSearch('#customerSelect');
+window.uiInitLineItems({ root: '#rentalForm', templateId: 'rentalRowTemplate', priceKey: 'data-price' });
 
-  const customerSelect = document.getElementById('customerSelect');
-  const customerForm = document.getElementById('newCustomerForm');
-  const modalElement = document.getElementById('newCustomerModal');
-  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
-  const generalError = document.getElementById('newCustomerGeneralError');
-  const successAlert = document.getElementById('newCustomerSuccess');
-  const submitButton = document.getElementById('newCustomerSubmit');
-  const fields = {
-    name: { input: document.getElementById('newCustomerName'), error: document.getElementById('nameError') },
-    phone: { input: document.getElementById('newCustomerPhone'), error: document.getElementById('phoneError') },
-    id_number: { input: document.getElementById('newCustomerIdNumber'), error: document.getElementById('idNumberError') },
-  };
+const customerForm = document.getElementById('newCustomerForm');
+const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('newCustomerModal'));
+const submitButton = document.getElementById('newCustomerSubmit');
+const fields = {
+  name: { input: document.getElementById('newCustomerName'), error: document.getElementById('nameError') },
+  phone: { input: document.getElementById('newCustomerPhone'), error: document.getElementById('phoneError') },
+  id_number: { input: document.getElementById('newCustomerIdNumber'), error: document.getElementById('idNumberError') },
+};
 
-  function clearErrors() {
-    generalError.classList.add('d-none');
-    generalError.textContent = '';
-    successAlert.classList.add('d-none');
-    Object.values(fields).forEach(field => {
-      field.input.classList.remove('is-invalid');
-      field.error.textContent = '';
-    });
-  }
-
-  customerForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    clearErrors();
-    submitButton.disabled = true;
-    try {
-      const response = await fetch("{{ url_for('customers.create_customer_json') }}", {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: fields.name.input.value,
-          phone: fields.phone.input.value,
-          id_number: fields.id_number.input.value,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        const errors = data.errors || {};
-        Object.entries(errors).forEach(([key, message]) => {
-          const field = fields[key];
-          if (field) {
-            field.input.classList.add('is-invalid');
-            field.error.textContent = message;
-          } else {
-            generalError.textContent = message;
-            generalError.classList.remove('d-none');
-          }
-        });
-        if (!Object.keys(errors).length) {
-          generalError.textContent = 'Could not create customer.';
-          generalError.classList.remove('d-none');
-        }
-        return;
-      }
-      if (!customerSelect.querySelector(`option[value="${data.id}"]`)) {
-        customerSelect.add(new Option(data.name, data.id, true, true));
-      }
-      customerSelect.value = String(data.id);
-      customerForm.reset();
-      successAlert.classList.remove('d-none');
-      setTimeout(() => modal.hide(), 500);
-    } catch (error) {
-      generalError.textContent = 'Could not create customer.';
-      generalError.classList.remove('d-none');
-    } finally {
-      submitButton.disabled = false;
-    }
+function clearErrors() {
+  Object.keys(fields).forEach(function (key) {
+    fields[key].input.classList.remove('is-invalid');
+    fields[key].error.textContent = '';
   });
+}
+
+customerForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  clearErrors();
+  submitButton.disabled = true;
+  try {
+    const response = await fetch("{{ url_for('customers.create_customer_json') }}", {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: fields.name.input.value,
+        phone: fields.phone.input.value,
+        id_number: fields.id_number.input.value,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      const errors = data.errors || {};
+      Object.keys(errors).forEach(function (key) {
+        if (fields[key]) {
+          fields[key].input.classList.add('is-invalid');
+          fields[key].error.textContent = errors[key];
+        } else {
+          window.uiToast(errors[key], 'danger');
+        }
+      });
+      if (!Object.keys(errors).length) window.uiToast('Could not create customer.', 'danger');
+      return;
+    }
+    window.uiAddCustomerOption(customerInstance, customerSelect, data.id, data.name);
+    customerForm.reset();
+    modal.hide();
+    window.uiToast('Customer added.', 'success');
+  } catch (error) {
+    window.uiToast('Could not create customer.', 'danger');
+  } finally {
+    submitButton.disabled = false;
+  }
+});
 </script>
 {% endblock %}

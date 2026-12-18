@@ -1,24 +1,18 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Sign in · ToolLedger{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-5 col-lg-4">
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h1 class="h4 mb-3">Sign in</h1>
-        <form method="post">
-          <div class="mb-3">
-            <label class="form-label">Username</label>
-            <input name="username" class="form-control" required autofocus>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Password</label>
-            <input name="password" type="password" class="form-control" required>
-          </div>
-          <button class="btn btn-primary w-100">Login</button>
-        </form>
-        <p class="text-muted small mt-3 mb-0">First time? <a href="{{ url_for('auth.setup') }}">Create owner account</a> (only when no users exist).</p>
-      </div>
-    </div>
+{{ ui.page_header('Sign in', 'Use your shop account to continue.') }}
+<form method="post">
+  <div class="mb-3">
+    <label class="form-label" for="loginUsername">Username</label>
+    <input id="loginUsername" name="username" class="form-control" autocomplete="username" required autofocus>
   </div>
-</div>
+  <div class="mb-3">
+    <label class="form-label" for="loginPassword">Password</label>
+    <input id="loginPassword" name="password" type="password" class="form-control" autocomplete="current-password" required>
+  </div>
+  <button class="btn btn-primary" type="submit">Sign in</button>
+</form>
+<p class="panel-note mt-3 mb-0">First time here? <a href="{{ url_for('auth.setup') }}">Create the owner account</a> when no users exist.</p>
 {% endblock %}

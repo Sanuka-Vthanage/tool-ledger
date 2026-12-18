@@ -1,100 +1,108 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Rental #{{ rental.id }} · ToolLedger{% endblock %}
+{% block page_title %}Rental #{{ rental.id }}{% endblock %}
+{% block page_meta %}<p class="topbar-meta">{{ rental.customer.name }}</p>{% endblock %}
+{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('rentals.record_activity_route', rental_id=rental.id) }}">{{ ui.icon('plus', 18) }} Record activity</a>{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h4 mb-0">Rental #{{ rental.id }}</h1>
-  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('rentals.list_rentals') }}">Back</a>
+{{ ui.page_header('Rental #' ~ rental.id, 'Out ' ~ rental.rented_out_at.strftime('%Y-%m-%d %H:%M') ~ ' · due ' ~ (rental.due_at.strftime('%Y-%m-%d %H:%M') if rental.due_at else 'no due date'), url_for('rentals.list_rentals'), 'Back to rentals') }}
+
+<div class="summary-strip">
+  <div class="summary-item">
+    <div class="summary-label">Billed</div>
+    <div class="summary-value">{{ ui.money(summary.billed) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Paid</div>
+    <div class="summary-value">{{ ui.money(summary.paid) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">{{ 'Credit' if summary.credit > 0 else 'Balance' }}</div>
+    <div class="summary-value">{{ ui.money(summary.credit if summary.credit > 0 else summary.balance) }}</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Items out</div>
+    <div class="summary-value">{{ summary.items_out }}</div>
+  </div>
 </div>
 
-<div class="card card-body shadow-sm mb-3">
-  <div class="row g-3">
-    <div class="col-md-4">
-      <p class="mb-1"><strong>Customer:</strong> {{ rental.customer.name }}</p>
-      <p class="mb-1"><strong>Out:</strong> {{ rental.rented_out_at.strftime('%Y-%m-%d %H:%M') }}</p>
-      <p class="mb-1"><strong>Due:</strong> {{ rental.due_at.strftime('%Y-%m-%d %H:%M') if rental.due_at else '—' }}</p>
-      <p class="mb-1">
-        <strong>Status:</strong>
-        <span class="badge text-bg-{{ 'success' if summary.status=='paid' else 'info' if summary.status=='returned_unpaid' else 'warning' if summary.status=='partially_returned' else 'secondary' }}">{{ summary.status.replace('_', ' ') }}</span>
-        {% if summary.overdue %}<span class="badge text-bg-danger">Overdue {{ summary.overdue_days }}d</span>{% endif %}
-      </p>
-    </div>
-    <div class="col-md-4">
-      <div>Billed: <strong>{{ '%.2f'|format(summary.billed) }}</strong></div>
-      <div>Paid: <strong>{{ '%.2f'|format(summary.paid) }}</strong></div>
-      {% if summary.credit > 0 %}
-      <div>Credit: <strong>{{ '%.2f'|format(summary.credit) }}</strong></div>
-      {% else %}
-      <div>Balance: <strong>{{ '%.2f'|format(summary.balance) }}</strong></div>
-      {% endif %}
-      <div class="text-muted small">Running charge (items out): {{ '%.2f'|format(summary.running_charge) }}</div>
-    </div>
-    <div class="col-md-4 text-md-end">
-      <div class="fs-5"><strong>{{ summary.items_out }} item{{ '' if summary.items_out == 1 else 's' }} out</strong></div>
-      <div class="d-flex gap-2 justify-content-md-end flex-wrap mt-2">
-        <a class="btn btn-primary btn-sm" href="{{ url_for('rentals.record_activity_route', rental_id=rental.id) }}">Record return &amp; payment</a>
+<section class="panel mb-3">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+    <div>
+      <h2 class="panel-title mb-2">Rental details</h2>
+      <div class="d-flex flex-wrap gap-2">
+        {{ ui.status_chip(summary.status) }}
+        {% if summary.overdue %}{{ ui.status_chip('overdue', 'Overdue ' ~ summary.overdue_days ~ 'd') }}{% endif %}
+        {% if rental.note %}<span class="muted small">Note: {{ rental.note }}</span>{% endif %}
       </div>
+      <p class="panel-note mt-2 mb-0">Running charge on items still out: {{ ui.money(summary.running_charge) }}</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-primary" href="{{ url_for('rentals.return_rental_route', rental_id=rental.id) }}">{{ ui.icon('return', 17) }} Record return</a>
+      <a class="btn btn-outline-primary" href="{{ url_for('rentals.pay_rental', rental_id=rental.id) }}">{{ ui.icon('payment', 17) }} Record payment</a>
     </div>
   </div>
-  {% if rental.note %}<p class="text-muted small mt-3 mb-0"><strong>Note:</strong> {{ rental.note }}</p>{% endif %}
-</div>
+</section>
 
-<div class="card card-body shadow-sm">
-  <h2 class="h5 mb-3">Timeline</h2>
-  {% for event in events %}
-    <div class="border-bottom py-3 {% if event.obj.voided %}text-muted{% endif %}">
+<section class="panel">
+  <h2 class="panel-title">Timeline</h2>
+  {% if events %}
+  <ol class="timeline">
+    {% for event in events %}
+    <li class="timeline-item {{ 'timeline-item--payment' if event.kind == 'payment' else '' }} {% if event.obj.voided %}muted{% endif %}">
+      <div class="timeline-head">
+        <div>
+          <strong>{{ 'Return #' ~ event.obj.id if event.kind == 'return' else 'Payment #' ~ event.obj.id }}</strong>
+          <span class="muted small">{{ event.obj.returned_at.strftime('%Y-%m-%d %H:%M') if event.kind == 'return' and event.obj.returned_at else event.obj.paid_at.strftime('%Y-%m-%d %H:%M') if event.obj.paid_at else '' }}</span>
+          {% if event.obj.voided %}{{ ui.status_chip('voided') }}{% endif %}
+        </div>
+        {% if current_user.role == 'owner' and not event.obj.voided %}
+          {% if event.kind == 'return' %}
+          <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#voidReturn{{ event.obj.id }}">Void return</button>
+          {% else %}
+          <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#voidPayment{{ event.obj.id }}">Void payment</button>
+          {% endif %}
+        {% endif %}
+      </div>
+
       {% if event.kind == 'return' %}
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <strong>Return #{{ event.obj.id }}</strong>
-            <span class="text-muted small">{{ event.obj.returned_at.strftime('%Y-%m-%d %H:%M') }}</span>
-            {% if event.obj.voided %}<span class="badge text-bg-danger">voided</span>{% endif %}
-          </div>
-          {% if current_user.role == 'owner' and not event.obj.voided %}
-          <form method="post" action="{{ url_for('rentals.void_return_route', return_id=event.obj.id) }}" class="d-flex gap-1">
-            <input name="reason" class="form-control form-control-sm" placeholder="Void reason" required style="width: 220px">
-            <button class="btn btn-outline-danger btn-sm">Void</button>
-          </form>
-          {% endif %}
-        </div>
-        <div class="table-responsive mt-2">
-          <table class="table table-sm mb-1">
-            <thead><tr><th>Item</th><th>Qty</th><th>Condition</th><th>Days charged</th><th>Charge</th><th>Damage</th></tr></thead>
-            <tbody>
-            {% for line in event.obj.lines %}
-              <tr>
-                <td>{{ line.rental_item.item.name }}</td>
-                <td>{{ line.qty }}</td>
-                <td>{{ line.condition }}</td>
-                <td>{{ line.days_charged }}</td>
-                <td>{{ '%.2f'|format(line.charge) }}</td>
-                <td>{{ '%.2f'|format(line.damage_charge) }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% if event.obj.note %}<div class="small">{{ event.obj.note }}</div>{% endif %}
-        {% if event.obj.voided %}<div class="small">Reason: {{ event.obj.void_reason }}</div>{% endif %}
+      <div class="table-responsive mt-2">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Item</th><th class="money">Qty</th><th>Condition</th><th class="money">Days charged</th><th class="money">Charge</th><th class="money">Damage</th></tr></thead>
+          <tbody>
+          {% for line in event.obj.lines %}
+          <tr>
+            <td>{{ line.rental_item.item.name }}</td>
+            <td class="money">{{ line.qty }}</td>
+            <td>{{ line.condition|capitalize }}</td>
+            <td class="money">{{ line.days_charged }}</td>
+            <td class="money">{{ ui.money(line.charge) }}</td>
+            <td class="money">{{ ui.money(line.damage_charge) }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% else %}
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <strong>Payment #{{ event.obj.id }}</strong>
-            <span class="text-muted small">{{ event.obj.paid_at.strftime('%Y-%m-%d %H:%M') }}</span>
-            {% if event.obj.voided %}<span class="badge text-bg-danger">voided</span>{% endif %}
-          </div>
-          {% if current_user.role == 'owner' and not event.obj.voided %}
-          <form method="post" action="{{ url_for('rentals.void_payment_route', payment_id=event.obj.id) }}" class="d-flex gap-1">
-            <input name="reason" class="form-control form-control-sm" placeholder="Void reason" required style="width: 220px">
-            <button class="btn btn-outline-danger btn-sm">Void</button>
-          </form>
-          {% endif %}
-        </div>
-        <div>{{ '%.2f'|format(event.obj.amount) }} ({{ event.obj.method }})</div>
-        {% if event.obj.note %}<div class="small">{{ event.obj.note }}</div>{% endif %}
-        {% if event.obj.voided %}<div class="small">Reason: {{ event.obj.void_reason }}</div>{% endif %}
+      <div class="mt-2">{{ ui.money(event.obj.amount) }} · {{ event.obj.method|capitalize }}</div>
       {% endif %}
-    </div>
+
+      {% if event.obj.note %}<p class="panel-note mt-2 mb-0">{{ event.obj.note }}</p>{% endif %}
+      {% if event.obj.voided %}<p class="panel-note mt-2 mb-0">Reason: {{ event.obj.void_reason }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
   {% else %}
-    <p class="text-muted mb-0">No returns or payments recorded yet.</p>
+  {{ ui.empty_state('No returns or payments yet', 'Record a return or payment to build this timeline.', 'Record activity', url_for('rentals.record_activity_route', rental_id=rental.id)) }}
+  {% endif %}
+</section>
+
+{% if current_user.role == 'owner' %}
+  {% for event in events if event.kind == 'return' and not event.obj.voided %}
+    {{ ui.confirm_modal('voidReturn' ~ event.obj.id, 'Void return', 'This removes the return from the rental totals and restores the item to stock.', url_for('rentals.void_return_route', return_id=event.obj.id), 'Void return', 'Reason for void') }}
   {% endfor %}
-</div>
+  {% for event in events if event.kind == 'payment' and not event.obj.voided %}
+    {{ ui.confirm_modal('voidPayment' ~ event.obj.id, 'Void payment', 'This removes the payment from the rental balance.', url_for('rentals.void_payment_route', payment_id=event.obj.id), 'Void payment', 'Reason for void') }}
+  {% endfor %}
+{% endif %}
 {% endblock %}

@@ -1,5 +1,5 @@
 from dotenv import load_dotenv
-from flask import Flask
+from flask import Flask, render_template
 
 from app.extensions import db, login_manager, migrate
 
@@ -43,6 +43,14 @@ def create_app(config_class="config.Config"):
         if current_user.is_authenticated:
             return redirect(url_for("inventory.list_items"))
         return redirect(url_for("auth.login"))
+
+    @app.errorhandler(404)
+    def page_not_found(error):
+        return render_template("404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_server_error(error):
+        return render_template("500.html"), 500
 
     @app.context_processor
     def inject_overdue_count():

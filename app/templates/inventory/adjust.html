@@ -1,23 +1,38 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Adjust stock · ToolLedger{% endblock %}
+{% block page_title %}Adjust stock{% endblock %}
+{% block topbar_action %}<button class="btn btn-primary" type="submit" form="adjustForm">Apply adjustment</button>{% endblock %}
 {% block content %}
-<h1 class="h4 mb-3">Adjust stock: {{ item.name }}</h1>
-<div class="card card-body shadow-sm" style="max-width: 540px;">
-  <p class="mb-2">Current stock: <strong>{{ item.stock_on_hand }}</strong></p>
-  <form method="post">
+{{ ui.page_header('Adjust stock', 'Record stock coming in or going out.', url_for('inventory.list_items'), 'Back to inventory') }}
+<div class="panel" style="max-width: 620px;">
+  <div class="summary-strip mb-3">
+    <div class="summary-item">
+      <div class="summary-label">Item</div>
+      <div class="summary-value">{{ item.name }}</div>
+    </div>
+    <div class="summary-item">
+      <div class="summary-label">Stock on hand</div>
+      <div class="summary-value">{{ item.stock_on_hand }}</div>
+    </div>
+  </div>
+  <form method="post" id="adjustForm">
     <div class="mb-3">
-      <label class="form-label">Quantity delta (+/-)</label>
-      <input name="quantity_delta" type="number" class="form-control" required placeholder="e.g. 5 or -2">
+      <label class="form-label" for="quantityDelta">Quantity change</label>
+      <input id="quantityDelta" name="quantity_delta" type="number" class="form-control" required placeholder="For example 5 or -2">
       <div class="form-text">Positive adds stock, negative removes stock. A stock movement record is always created.</div>
     </div>
     <div class="mb-3">
-      <label class="form-label">Department</label>
-      <select name="department" class="form-select">
+      <label class="form-label" for="department">Department</label>
+      <select id="department" name="department" class="form-select">
         <option value="sales">Sales</option>
         <option value="rental">Rental</option>
       </select>
     </div>
-    <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
-    <button class="btn btn-warning">Apply adjustment</button>
+    <div class="mb-3">
+      <label class="form-label" for="adjustNote">Note</label>
+      <input id="adjustNote" name="note" class="form-control">
+    </div>
     <a class="btn btn-outline-secondary" href="{{ url_for('inventory.list_items') }}">Cancel</a>
   </form>
 </div>

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from flask import render_template
 
 from app import create_app
 from app.extensions import db
@@ -477,3 +478,69 @@ def test_customer_list_links_profile_and_quick_links_preselect(client, app):
 
     response = client.get(f"/sales/new?customer_id={customer_id}")
     assert f'<option value="{customer_id}" selected>'.encode() in response.data
+
+
+def test_owner_can_render_every_redesigned_page(client, app):
+    customer_id = app.config["TEST_CUSTOMER_ID"]
+    item_id = app.config["TEST_ITEM_ID"]
+    rental_id = app.config["TEST_RENTAL_ID"]
+    owner_id = app.config["TEST_RENTAL_OWNER_ID"]
+
+    with app.app_context():
+        sale = create_sale(
+            customer_id=customer_id,
+            items=[{"item_id": item_id, "quantity": 1}],
+            payment_method="cash",
+            created_by_id=owner_id,
+        )
+        rental = db.session.get(Rental, rental_id)
+        returned = record_return(
+            rental,
+            [{"rental_item_id": rental.items[0].id, "qty": 1, "condition": "ok"}],
+            datetime(2026, 12, 19, 10, 0),
+            created_by_id=owner_id,
+        )
+        paid = record_payment(rental, Decimal("20.00"), created_by_id=owner_id)
+        sale_id = sale.id
+        return_id = returned.id
+        payment_id = paid.id
+
+    login(client)
+    urls = [
+        "/inventory/",
+        "/inventory/new",
+        f"/inventory/{item_id}/edit",
+        f"/inventory/{item_id}/adjust",
+        "/customers/",
+        "/customers/new",
+        f"/customers/{customer_id}",
+        f"/customers/{customer_id}/edit",
+        "/sales/",
+        "/sales/new",
+        f"/sales/{sale_id}",
+        "/rentals/",
+        "/rentals/new",
+        f"/rentals/{rental_id}",
+        f"/rentals/{rental_id}/record",
+        f"/rentals/{rental_id}/return",
+        f"/rentals/{rental_id}/pay",
+        f"/rentals/returns/{return_id}/void",
+        f"/rentals/payments/{payment_id}/void",
+        "/reports/",
+    ]
+    for url in urls:
+        response = client.get(url)
+        assert response.status_code == 200, (url, response.status_code)
+
+    response = client.get("/login")
+    assert response.status_code == 302
+
+    client.get("/logout")
+    assert client.get("/login").status_code == 200
+    response = client.get("/no-such-page")
+    assert response.status_code == 404
+    assert b"This page is not available" in response.data
+
+    with app.test_request_context("/"):
+        error_page = render_template("500.html")
+    assert b"Try that again" in error_page.encode()

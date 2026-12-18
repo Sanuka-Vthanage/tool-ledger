@@ -1,25 +1,41 @@
 ﻿{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Sales · ToolLedger{% endblock %}
+{% block page_title %}Sales{% endblock %}
+{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('sales.new_sale') }}">{{ ui.icon('plus', 18) }} New sale</a>{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h4 mb-0">Sales</h1>
-  <a class="btn btn-primary btn-sm" href="{{ url_for('sales.new_sale') }}">New sale</a>
+{{ ui.page_header('Sales', 'Completed sales and credit balances.') }}
+<form class="search-bar" onsubmit="return false;">
+  <label class="visually-hidden" for="salesSearch">Search sales</label>
+  <input id="salesSearch" class="form-control" placeholder="Search by sale, customer or payment">
+  <button class="btn btn-outline-secondary" type="button">{{ ui.icon('search', 18) }} Search</button>
+</form>
+
+{% if sales %}
+<div class="panel">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Sale</th><th>Date</th><th>Customer</th><th class="money">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for s in sales %}
+      <tr class="table-row-link" data-sale-row data-href="{{ url_for('sales.detail', sale_id=s.id) }}">
+        <td class="row-title">Sale #{{ s.id }}</td>
+        <td>{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '—' }}</td>
+        <td>{{ s.customer.name if s.customer else 'Walk-in' }}</td>
+        <td class="money">{{ ui.money(s.total) }}</td>
+        <td>{{ ui.status_chip(s.payment_method or 'inactive', (s.payment_method or '—')|capitalize) }}</td>
+        <td>{{ ui.status_chip(s.status) }}</td>
+        <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('sales.detail', sale_id=s.id) }}">View</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
-<div class="table-responsive">
-<table class="table table-sm table-striped bg-white">
-  <thead><tr><th>#</th><th>Date</th><th>Customer</th><th>Total</th><th>Payment</th><th>Status</th><th></th></tr></thead>
-  <tbody>
-  {% for s in sales %}
-  <tr>
-    <td>{{ s.id }}</td>
-    <td>{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '' }}</td>
-    <td>{{ s.customer.name if s.customer else 'Walk-in' }}</td>
-    <td>{{ '%.2f'|format(s.total) }}</td>
-    <td>{{ s.payment_method }}</td>
-    <td>{{ s.status }}</td>
-    <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('sales.detail', sale_id=s.id) }}">View</a></td>
-  </tr>
-  {% else %}<tr><td colspan="7" class="text-muted">No sales yet.</td></tr>{% endfor %}
-  </tbody>
-</table>
-</div>
+{% else %}
+{{ ui.empty_state('No sales yet', 'Record the first sale to start tracking income and credit.', 'New sale', url_for('sales.new_sale')) }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>window.uiInitSearchFilter('#salesSearch', '[data-sale-row]');</script>
 {% endblock %}
