@@ -14,6 +14,7 @@ from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.services.rentals import (
     create_rental,
+    get_overdue_rentals,
     get_rental_summary,
     record_activity,
     record_payment,
@@ -301,3 +302,83 @@ def test_record_activity_rolls_back_return_when_payment_fails(app):
     assert RentalReturn.query.count() == 0
     assert Payment.query.count() == 0
     assert _item(app).stock_on_hand == 0
+
+
+def test_due_at_none_is_never_overdue(app):
+    rental = _rental(app)
+    rental.due_at = None
+    db.session.commit()
+
+    summary = get_rental_summary(rental)
+    assert summary["overdue"] is False
+    assert summary["overdue_days"] == 0
+    assert rental.id not in [entry["rental"].id for entry in get_overdue_rentals()]
+
+
+def test_overdue_requires_due_date_and_items_out(app):
+    base = _rental(app)
+    customer_id = base.customer_id
+    start = datetime.utcnow() - timedelta(days=6)
+    _item(app).stock_on_hand = 20
+    db.session.commit()
+
+    rental = create_rental(
+        customer_id=customer_id,
+        items=[{"item_id": app.config["EVENT_ITEM_ID"], "quantity": 1}],
+        rented_out_at=start,
+        due_at=start + timedelta(days=3),
+        created_by_id=app.config["EVENT_OWNER_ID"],
+    )
+    summary = get_rental_summary(rental)
+    assert summary["overdue"] is True
+    assert summary["overdue_days"] >= 2
+
+    record_return(
+        rental,
+        [{"rental_item_id": rental.items[0].id, "qty": 1, "condition": "ok"}],
+        start + timedelta(days=1),
+        created_by_id=app.config["EVENT_OWNER_ID"],
+    )
+    summary = get_rental_summary(rental)
+    assert summary["items_out"] == 0
+    assert summary["overdue"] is False
+
+
+def test_get_overdue_rentals_lists_only_past_due_with_items_out(app):
+    base = _rental(app)
+    base.due_at = None
+    db.session.commit()
+    customer_id = base.customer_id
+    start = datetime.utcnow() - timedelta(days=6)
+    item_id = app.config["EVENT_ITEM_ID"]
+    owner_id = app.config["EVENT_OWNER_ID"]
+    _item(app).stock_on_hand = 20
+    db.session.commit()
+
+    overdue_rental = create_rental(
+        customer_id=customer_id,
+        items=[{"item_id": item_id, "quantity": 2}],
+        rented_out_at=start,
+        due_at=start + timedelta(days=3),
+        created_by_id=owner_id,
+    )
+    create_rental(
+        customer_id=customer_id,
+        items=[{"item_id": item_id, "quantity": 1}],
+        rented_out_at=start,
+        due_at=start + timedelta(days=10),
+        created_by_id=owner_id,
+    )
+    create_rental(
+        customer_id=customer_id,
+        items=[{"item_id": item_id, "quantity": 1}],
+        rented_out_at=start,
+        due_at=None,
+        created_by_id=owner_id,
+    )
+
+    entries = get_overdue_rentals()
+    assert [entry["rental"].id for entry in entries] == [overdue_rental.id]
+    assert entries[0]["days_overdue"] == 3
+    assert entries[0]["items_out"] == 2
+    assert entries[0]["customer"].id == customer_id

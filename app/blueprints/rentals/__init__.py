@@ -38,7 +38,8 @@ def list_rentals():
     if status:
         query = query.filter_by(status=status)
     rentals = query.limit(200).all()
-    return render_template("rentals/list.html", rentals=rentals, status=status)
+    summaries = {rental.id: get_rental_summary(rental) for rental in rentals}
+    return render_template("rentals/list.html", rentals=rentals, summaries=summaries, status=status)
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -46,6 +47,7 @@ def list_rentals():
 def new_rental():
     customers = Customer.query.order_by(Customer.name).all()
     items = Item.query.filter_by(active=True, can_rent=True).order_by(Item.name).all()
+    selected_customer_id = request.args.get("customer_id", type=int)
     if request.method == "POST":
         try:
             item_ids = request.form.getlist("item_id")
@@ -69,7 +71,13 @@ def new_rental():
         except Exception as e:
             db.session.rollback()
             flash(str(e), "danger")
-    return render_template("rentals/new.html", customers=customers, items=items)
+            selected_customer_id = request.form.get("customer_id", type=int)
+    return render_template(
+        "rentals/new.html",
+        customers=customers,
+        items=items,
+        selected_customer_id=selected_customer_id,
+    )
 
 
 @bp.route("/<int:rental_id>")

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -10,7 +10,8 @@ from app.models.item import Item
 from app.models.rental import Rental
 from app.models.rental_events import Payment, RentalReturn
 from app.models.user import User
-from app.services.rentals import create_rental, record_payment, record_return
+from app.services.rentals import create_rental, get_rental_summary, record_payment, record_return
+from app.services.sales import create_sale
 from config import TestConfig
 
 
@@ -28,7 +29,23 @@ def app(tmp_path):
 
         owner = User(username="owner", full_name="Owner", role=User.ROLE_OWNER, active=True)
         owner.set_password("ownerpass")
-        customer = Customer(name="Test Customer")
+        cashier = User(username="cashier", full_name="Cashier", role=User.ROLE_CASHIER, active=True)
+        cashier.set_password("cashierpass")
+        rental_clerk = User(
+            username="clerk",
+            full_name="Rental Clerk",
+            role=User.ROLE_RENTAL_CLERK,
+            active=True,
+        )
+        rental_clerk.set_password("clerkpass")
+        storekeeper = User(
+            username="storekeeper",
+            full_name="Storekeeper",
+            role=User.ROLE_STOREKEEPER,
+            active=True,
+        )
+        storekeeper.set_password("storekeeperpass")
+        customer = Customer(name="Test Customer", phone="555-0100", id_number="ID-100", notes="VIP")
         item = Item(
             sku="DRILL-1",
             name="Test Drill",
@@ -42,7 +59,7 @@ def app(tmp_path):
             can_rent=True,
             active=True,
         )
-        db.session.add_all([owner, customer, item])
+        db.session.add_all([owner, cashier, rental_clerk, storekeeper, customer, item])
         db.session.commit()
 
         rental = create_rental(
@@ -69,10 +86,10 @@ def client(app):
     return app.test_client()
 
 
-def login(client):
+def login(client, username="owner", password="ownerpass"):
     response = client.post(
         "/login",
-        data={"username": "owner", "password": "ownerpass"},
+        data={"username": username, "password": password},
         follow_redirects=False,
     )
     assert response.status_code == 302
@@ -307,3 +324,156 @@ def test_combined_record_page_rejects_overpayment_without_saving_return(client, 
         assert RentalReturn.query.count() == 0
         assert Payment.query.count() == 0
         assert db.session.get(Rental, rental_id).status == Rental.STATUS_ACTIVE
+
+
+def test_customer_json_endpoint_creates_and_validates(client, app):
+    login(client)
+
+    response = client.post(
+        "/customers/api/new",
+        json={"name": "New Customer", "phone": "555-2222", "id_number": "ID-222"},
+    )
+    assert response.status_code == 201
+    assert response.get_json()["name"] == "New Customer"
+
+    with app.app_context():
+        from app.models.customer import Customer as CustomerModel
+
+        created = CustomerModel.query.filter_by(name="New Customer").one()
+        assert created.phone == "555-2222"
+        assert created.id_number == "ID-222"
+
+    response = client.post("/customers/api/new", json={"name": "  "})
+    assert response.status_code == 400
+    assert "name" in response.get_json()["errors"]
+
+
+def test_new_rental_form_has_customer_modal_and_optional_due_date(client, app):
+    login(client)
+    customer_id = app.config["TEST_CUSTOMER_ID"]
+    item_id = app.config["TEST_ITEM_ID"]
+
+    response = client.get(f"/rentals/new?customer_id={customer_id}")
+    assert response.status_code == 200
+    assert b"+ New customer" in response.data
+    assert b'id="newCustomerModal"' in response.data
+    assert f'<option value="{customer_id}" selected>'.encode() in response.data
+
+    response = client.post(
+        "/rentals/new",
+        data={
+            "customer_id": str(customer_id),
+            "rented_out_at": "2026-12-18T10:00",
+            "due_at": "",
+            "item_id": [str(item_id)],
+            "quantity": ["1"],
+        },
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"Rental #" in response.data
+
+    with app.app_context():
+        from app.models.rental import Rental as RentalModel
+
+        latest = RentalModel.query.order_by(RentalModel.id.desc()).first()
+        assert latest.due_at is None
+
+
+def test_overdue_badges_dashboard_card_and_navbar_count(client, app):
+    login(client)
+    rental_id = app.config["TEST_RENTAL_ID"]
+
+    rental = db.session.get(Rental, rental_id)
+    rental.rented_out_at = datetime.utcnow() - timedelta(days=6)
+    rental.due_at = datetime.utcnow() - timedelta(days=3, hours=1)
+    db.session.commit()
+    assert get_rental_summary(rental)["overdue"] is True
+
+    response = client.get("/rentals/")
+    assert response.status_code == 200
+    assert b"Overdue" in response.data
+
+    response = client.get(f"/rentals/{rental_id}")
+    assert response.status_code == 200
+    assert b"Overdue" in response.data
+
+    response = client.get("/reports/")
+    assert response.status_code == 200
+    assert b"Overdue rentals" in response.data
+    assert b"555-0100" in response.data
+
+    response = client.get("/inventory/")
+    assert response.status_code == 200
+    assert b"badge text-bg-danger" in response.data
+
+
+def test_customer_profile_permissions_totals_and_links(client, app):
+    customer_id = app.config["TEST_CUSTOMER_ID"]
+    item_id = app.config["TEST_ITEM_ID"]
+    owner_id = app.config["TEST_RENTAL_OWNER_ID"]
+
+    with app.app_context():
+        sale = create_sale(
+            customer_id=customer_id,
+            items=[{"item_id": item_id, "quantity": 1}],
+            payment_method="credit",
+            created_by_id=owner_id,
+        )
+        db.session.add(
+            Payment(
+                sale_id=sale.id,
+                amount=Decimal("20.00"),
+                method="cash",
+                paid_at=datetime.utcnow(),
+                created_by_id=owner_id,
+            )
+        )
+        db.session.commit()
+
+    login(client)
+    response = client.get(f"/customers/{customer_id}")
+    assert response.status_code == 200
+    assert b"Test Customer" in response.data
+    assert b"555-0100" in response.data
+    assert b"ID-100" in response.data
+    assert b"VIP" in response.data
+    assert b"Outstanding balance" in response.data
+    assert b"Total business done" in response.data
+    assert b"Running charge" in response.data
+    assert b"Rental #" in response.data
+    assert b"Sale #" in response.data
+    assert b"New rental" in response.data
+    assert b"New sale" in response.data
+
+    client.get("/logout")
+    login(client, "cashier", "cashierpass")
+    response = client.get(f"/customers/{customer_id}")
+    assert response.status_code == 200
+    assert b"Outstanding balance" not in response.data
+    assert b"Total business done" not in response.data
+    assert b"Financial totals are visible to the owner only." in response.data
+
+    client.get("/logout")
+    login(client, "clerk", "clerkpass")
+    assert client.get(f"/customers/{customer_id}").status_code == 200
+
+    client.get("/logout")
+    login(client, "storekeeper", "storekeeperpass")
+    assert client.get(f"/customers/{customer_id}").status_code == 403
+
+
+def test_customer_list_links_profile_and_quick_links_preselect(client, app):
+    login(client)
+    customer_id = app.config["TEST_CUSTOMER_ID"]
+
+    response = client.get("/customers/")
+    assert response.status_code == 200
+    assert f"/customers/{customer_id}".encode() in response.data
+    assert b"View" in response.data
+
+    response = client.get(f"/rentals/new?customer_id={customer_id}")
+    assert f'<option value="{customer_id}" selected>'.encode() in response.data
+
+    response = client.get(f"/sales/new?customer_id={customer_id}")
+    assert f'<option value="{customer_id}" selected>'.encode() in response.data

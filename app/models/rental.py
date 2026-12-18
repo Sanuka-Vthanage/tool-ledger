@@ -18,7 +18,7 @@ class Rental(db.Model):
     department = db.Column(db.String(20), nullable=False, default="rental")
     status = db.Column(db.String(20), nullable=False, default=STATUS_ACTIVE)
     rented_out_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
-    due_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    due_at = db.Column(db.DateTime(timezone=True), nullable=True)
     returned_at = db.Column(db.DateTime(timezone=True), nullable=True)
     paid_at = db.Column(db.DateTime(timezone=True), nullable=True)
 

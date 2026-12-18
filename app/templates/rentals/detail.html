@@ -10,10 +10,11 @@
     <div class="col-md-4">
       <p class="mb-1"><strong>Customer:</strong> {{ rental.customer.name }}</p>
       <p class="mb-1"><strong>Out:</strong> {{ rental.rented_out_at.strftime('%Y-%m-%d %H:%M') }}</p>
-      <p class="mb-1"><strong>Due:</strong> {{ rental.due_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      <p class="mb-1"><strong>Due:</strong> {{ rental.due_at.strftime('%Y-%m-%d %H:%M') if rental.due_at else '—' }}</p>
       <p class="mb-1">
         <strong>Status:</strong>
         <span class="badge text-bg-{{ 'success' if summary.status=='paid' else 'info' if summary.status=='returned_unpaid' else 'warning' if summary.status=='partially_returned' else 'secondary' }}">{{ summary.status.replace('_', ' ') }}</span>
+        {% if summary.overdue %}<span class="badge text-bg-danger">Overdue {{ summary.overdue_days }}d</span>{% endif %}
       </p>
     </div>
     <div class="col-md-4">

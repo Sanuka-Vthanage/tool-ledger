@@ -73,3 +73,24 @@ def create_sale(*, customer_id, items, payment_method, created_by_id, note=None,
     sale.total = _money(max(Decimal("0.00"), sale.subtotal - _money(discount)))
     db.session.commit()
     return sale
+
+
+def get_sale_balance(sale):
+    total = _money(sale.total)
+    paid = Decimal("0.00")
+    for payment in sale.payments:
+        if not payment.voided:
+            paid += _money(payment.amount)
+    paid = _money(paid)
+    balance = _money(total - paid)
+    credit = _money(max(Decimal("0.00"), -balance))
+    return {"total": total, "paid": paid, "balance": balance, "credit": credit}
+
+
+def is_unpaid_credit_sale(sale, balance=None):
+    if sale.status == Sale.STATUS_CANCELLED:
+        return False
+    if (sale.payment_method or "").lower() != "credit":
+        return False
+    summary = balance if balance is not None else get_sale_balance(sale)
+    return summary["balance"] > Decimal("0.00")

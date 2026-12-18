@@ -1,8 +1,15 @@
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user
 
 from app.extensions import db
 from app.models.customer import Customer
 from app.services.auth import roles_required
+from app.services.customers import (
+    CustomerValidationError,
+    create_customer,
+    get_customer_profile,
+    update_customer,
+)
 
 bp = Blueprint("customers", __name__)
 
@@ -22,21 +29,55 @@ def list_customers():
 @roles_required("cashier", "rental_clerk")
 def new_customer():
     if request.method == "POST":
-        name = (request.form.get("name") or "").strip()
-        if not name:
-            flash("Name is required.", "danger")
-        else:
-            c = Customer(
-                name=name,
-                phone=(request.form.get("phone") or "").strip() or None,
-                id_number=(request.form.get("id_number") or "").strip() or None,
-                notes=(request.form.get("notes") or "").strip() or None,
+        try:
+            customer = create_customer(
+                name=request.form.get("name"),
+                phone=request.form.get("phone"),
+                id_number=request.form.get("id_number"),
+                notes=request.form.get("notes"),
             )
-            db.session.add(c)
-            db.session.commit()
-            flash("Customer created.", "success")
+            flash(f"Customer #{customer.id} created.", "success")
             return redirect(url_for("customers.list_customers"))
+        except CustomerValidationError as e:
+            flash(e.errors.get("name", "Invalid customer details."), "danger")
     return render_template("customers/form.html", customer=None)
+
+
+@bp.route("/api/new", methods=["POST"])
+@roles_required("cashier", "rental_clerk")
+def create_customer_json():
+    payload = request.get_json(silent=True) or {}
+    try:
+        customer = create_customer(
+            name=payload.get("name"),
+            phone=payload.get("phone"),
+            id_number=payload.get("id_number"),
+            notes=payload.get("notes"),
+        )
+    except CustomerValidationError as e:
+        return jsonify({"errors": e.errors}), 400
+    return (
+        jsonify(
+            {
+                "id": customer.id,
+                "name": customer.name,
+                "phone": customer.phone,
+                "id_number": customer.id_number,
+            }
+        ),
+        201,
+    )
+
+
+@bp.route("/<int:customer_id>")
+@roles_required("cashier", "rental_clerk")
+def profile(customer_id):
+    customer = db.session.get(Customer, customer_id) or abort(404)
+    profile_data = get_customer_profile(
+        customer.id,
+        show_financials=current_user.role == "owner",
+    )
+    return render_template("customers/profile.html", profile=profile_data)
 
 
 @bp.route("/<int:customer_id>/edit", methods=["GET", "POST"])
@@ -44,15 +85,18 @@ def new_customer():
 def edit_customer(customer_id):
     customer = db.session.get(Customer, customer_id) or abort(404)
     if request.method == "POST":
-        name = (request.form.get("name") or "").strip()
-        if not name:
-            flash("Name is required.", "danger")
-        else:
-            customer.name = name
-            customer.phone = (request.form.get("phone") or "").strip() or None
-            customer.id_number = (request.form.get("id_number") or "").strip() or None
-            customer.notes = (request.form.get("notes") or "").strip() or None
-            db.session.commit()
+        try:
+            update_customer(
+                customer_id,
+                name=request.form.get("name"),
+                phone=request.form.get("phone"),
+                id_number=request.form.get("id_number"),
+                notes=request.form.get("notes"),
+            )
             flash("Customer updated.", "success")
             return redirect(url_for("customers.list_customers"))
+        except CustomerValidationError as e:
+            flash(e.errors.get("name", "Invalid customer details."), "danger")
+        except ValueError as e:
+            flash(str(e), "danger")
     return render_template("customers/form.html", customer=customer)

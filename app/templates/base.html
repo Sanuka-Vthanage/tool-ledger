@@ -20,7 +20,7 @@
         <li class="nav-item"><a class="nav-link" href="{{ url_for('inventory.list_items') }}">Inventory</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('customers.list_customers') }}">Customers</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('sales.list_sales') }}">Sales</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('rentals.list_rentals') }}">Rentals</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('rentals.list_rentals') }}">Rentals {% if overdue_count %}<span class="badge text-bg-danger">{{ overdue_count }}</span>{% endif %}</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('reports.index') }}">Reports</a></li>
       </ul>
       <span class="navbar-text me-3 small">{{ current_user.full_name }} ({{ current_user.role }})</span>

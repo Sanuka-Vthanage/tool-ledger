@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models.rental import Rental
 from app.models.sale import Sale
 from app.services.auth import roles_required
+from app.services.rentals import get_overdue_rentals
 
 bp = Blueprint("reports", __name__)
 
@@ -17,9 +18,11 @@ def index():
     rentals_returned_unpaid = Rental.query.filter(
         Rental.status.in_([Rental.STATUS_RETURNED_UNPAID, "returned"])
     ).count()
+    overdue_rentals = get_overdue_rentals()
     return render_template(
         "reports/index.html",
         sales_total=sales_total,
         rentals_active=rentals_active,
         rentals_returned_unpaid=rentals_returned_unpaid,
+        overdue_rentals=overdue_rentals,
     )

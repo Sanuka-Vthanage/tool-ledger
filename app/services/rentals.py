@@ -33,6 +33,10 @@ def _ceil_days(start, end):
     return int(ceil((end - start).total_seconds() / 86400))
 
 
+def _overdue_days(due_at, now):
+    return max(1, int((now - due_at).total_seconds() // 86400))
+
+
 def _get_rental(rental):
     if isinstance(rental, Rental):
         return rental
@@ -131,6 +135,10 @@ def get_rental_summary(rental, as_of=None):
     else:
         status = Rental.STATUS_ACTIVE
 
+    due_at = as_utc(rental.due_at)
+    overdue = due_at is not None and due_at < now and items_out > 0
+    overdue_days = _overdue_days(due_at, now) if overdue else 0
+
     return {
         "billed": billed,
         "rental_charges": rental_charges,
@@ -141,8 +149,31 @@ def get_rental_summary(rental, as_of=None):
         "items_out": items_out,
         "running_charge": money(running_charge),
         "status": status,
+        "overdue": overdue,
+        "overdue_days": overdue_days,
         "remaining_by_line": remaining_by_line,
     }
+
+
+def get_overdue_rentals(now=None):
+    now = as_utc(now) or datetime.now(timezone.utc)
+    overdue = []
+    for rental in Rental.query.filter(Rental.due_at.isnot(None)).all():
+        summary = get_rental_summary(rental, now)
+        if not summary["overdue"]:
+            continue
+        overdue.append(
+            {
+                "rental": rental,
+                "customer": rental.customer,
+                "summary": summary,
+                "due_at": rental.due_at,
+                "days_overdue": summary["overdue_days"],
+                "items_out": summary["items_out"],
+            }
+        )
+    overdue.sort(key=lambda entry: entry["days_overdue"], reverse=True)
+    return overdue
 
 
 def _sync_rental(rental, as_of=None):
@@ -177,7 +208,7 @@ def create_rental(*, customer_id, items, rented_out_at, due_at, created_by_id, n
 
     rented_out_at = as_utc(rented_out_at) or datetime.now(timezone.utc)
     due_at = as_utc(due_at)
-    if due_at is None or due_at <= rented_out_at:
+    if due_at is not None and due_at <= rented_out_at:
         raise ValueError("due_at must be after rented_out_at")
 
     rental = Rental(

@@ -44,4 +44,14 @@ def create_app(config_class="config.Config"):
             return redirect(url_for("inventory.list_items"))
         return redirect(url_for("auth.login"))
 
+    @app.context_processor
+    def inject_overdue_count():
+        from flask_login import current_user
+
+        if not current_user.is_authenticated:
+            return {"overdue_count": 0}
+        from app.services.rentals import get_overdue_rentals
+
+        return {"overdue_count": len(get_overdue_rentals())}
+
     return app

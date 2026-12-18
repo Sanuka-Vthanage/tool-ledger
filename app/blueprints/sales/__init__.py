@@ -25,6 +25,7 @@ def list_sales():
 def new_sale():
     customers = Customer.query.order_by(Customer.name).all()
     items = Item.query.filter_by(active=True, can_sell=True).order_by(Item.name).all()
+    selected_customer_id = request.args.get("customer_id", type=int)
     if request.method == "POST":
         try:
             item_ids = request.form.getlist("item_id")
@@ -48,7 +49,13 @@ def new_sale():
         except Exception as e:
             db.session.rollback()
             flash(str(e), "danger")
-    return render_template("sales/new.html", customers=customers, items=items)
+            selected_customer_id = request.form.get("customer_id", type=int)
+    return render_template(
+        "sales/new.html",
+        customers=customers,
+        items=items,
+        selected_customer_id=selected_customer_id,
+    )
 
 
 @bp.route("/<int:sale_id>")

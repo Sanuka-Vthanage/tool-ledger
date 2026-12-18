@@ -5,18 +5,23 @@
   <div class="row g-3 mb-2">
     <div class="col-md-4">
       <label class="form-label">Customer</label>
-      <select name="customer_id" class="form-select" required>
-        <option value="">-- select --</option>
-        {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-      </select>
+      <div class="d-flex gap-2 align-items-start">
+        <select name="customer_id" id="customerSelect" class="form-select" required>
+          <option value="">-- select --</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#newCustomerModal">+ New customer</button>
+      </div>
     </div>
     <div class="col-md-4">
       <label class="form-label">Rented out at</label>
       <input name="rented_out_at" type="datetime-local" class="form-control" required>
     </div>
     <div class="col-md-4">
-      <label class="form-label">Due at</label>
-      <input name="due_at" type="datetime-local" class="form-control" required>
+      <label class="form-label">Due at <span class="text-muted small fw-normal">(optional)</span></label>
+      <input name="due_at" type="datetime-local" class="form-control">
     </div>
   </div>
   <div class="table-responsive">
@@ -42,12 +47,119 @@
   <div class="mb-3"><label class="form-label">Note</label><input name="note" class="form-control"></div>
   <div><button class="btn btn-primary">Create rental (Active)</button> <a class="btn btn-outline-secondary" href="{{ url_for('rentals.list_rentals') }}">Cancel</a></div>
 </form>
+
+<div class="modal fade" id="newCustomerModal" tabindex="-1" aria-labelledby="newCustomerModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="newCustomerForm">
+        <div class="modal-header">
+          <h2 class="modal-title h6" id="newCustomerModalLabel">New customer</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="newCustomerGeneralError" class="alert alert-danger d-none"></div>
+          <div id="newCustomerSuccess" class="alert alert-success d-none">Customer added.</div>
+          <div class="mb-3">
+            <label class="form-label">Name</label>
+            <input name="name" id="newCustomerName" class="form-control" required>
+            <div id="nameError" class="invalid-feedback"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Phone</label>
+            <input name="phone" id="newCustomerPhone" class="form-control">
+            <div id="phoneError" class="invalid-feedback"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">ID number</label>
+            <input name="id_number" id="newCustomerIdNumber" class="form-control">
+            <div id="idNumberError" class="invalid-feedback"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="newCustomerSubmit">Save customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
-  // default rented_out_at to now
   const now = new Date();
   const pad = n => String(n).padStart(2,'0');
   const local = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const out = document.querySelector('[name=rented_out_at]');
   if (out && !out.value) out.value = local;
+
+  const customerSelect = document.getElementById('customerSelect');
+  const customerForm = document.getElementById('newCustomerForm');
+  const modalElement = document.getElementById('newCustomerModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  const generalError = document.getElementById('newCustomerGeneralError');
+  const successAlert = document.getElementById('newCustomerSuccess');
+  const submitButton = document.getElementById('newCustomerSubmit');
+  const fields = {
+    name: { input: document.getElementById('newCustomerName'), error: document.getElementById('nameError') },
+    phone: { input: document.getElementById('newCustomerPhone'), error: document.getElementById('phoneError') },
+    id_number: { input: document.getElementById('newCustomerIdNumber'), error: document.getElementById('idNumberError') },
+  };
+
+  function clearErrors() {
+    generalError.classList.add('d-none');
+    generalError.textContent = '';
+    successAlert.classList.add('d-none');
+    Object.values(fields).forEach(field => {
+      field.input.classList.remove('is-invalid');
+      field.error.textContent = '';
+    });
+  }
+
+  customerForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    clearErrors();
+    submitButton.disabled = true;
+    try {
+      const response = await fetch("{{ url_for('customers.create_customer_json') }}", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: fields.name.input.value,
+          phone: fields.phone.input.value,
+          id_number: fields.id_number.input.value,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const errors = data.errors || {};
+        Object.entries(errors).forEach(([key, message]) => {
+          const field = fields[key];
+          if (field) {
+            field.input.classList.add('is-invalid');
+            field.error.textContent = message;
+          } else {
+            generalError.textContent = message;
+            generalError.classList.remove('d-none');
+          }
+        });
+        if (!Object.keys(errors).length) {
+          generalError.textContent = 'Could not create customer.';
+          generalError.classList.remove('d-none');
+        }
+        return;
+      }
+      if (!customerSelect.querySelector(`option[value="${data.id}"]`)) {
+        customerSelect.add(new Option(data.name, data.id, true, true));
+      }
+      customerSelect.value = String(data.id);
+      customerForm.reset();
+      successAlert.classList.remove('d-none');
+      setTimeout(() => modal.hide(), 500);
+    } catch (error) {
+      generalError.textContent = 'Could not create customer.';
+      generalError.classList.remove('d-none');
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
 </script>
 {% endblock %}

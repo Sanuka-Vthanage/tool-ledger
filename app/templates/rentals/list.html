@@ -16,15 +16,17 @@
   <thead><tr><th>#</th><th>Customer</th><th>Out</th><th>Due</th><th>Status</th><th>Billed</th><th></th></tr></thead>
   <tbody>
   {% for r in rentals %}
+  {% set summary = summaries[r.id] %}
   <tr>
     <td>{{ r.id }}</td>
     <td>{{ r.customer.name }}</td>
     <td>{{ r.rented_out_at.strftime('%Y-%m-%d') }}</td>
-    <td>{{ r.due_at.strftime('%Y-%m-%d') }}</td>
+    <td>{{ r.due_at.strftime('%Y-%m-%d') if r.due_at else '—' }}</td>
     <td>
-      <span class="badge text-bg-{{ 'success' if r.status=='paid' else 'info' if r.status=='returned_unpaid' else 'warning' if r.status=='partially_returned' else 'secondary' }}">{{ r.status.replace('_', ' ') }}</span>
+      <span class="badge text-bg-{{ 'success' if summary.status=='paid' else 'info' if summary.status=='returned_unpaid' else 'warning' if summary.status=='partially_returned' else 'secondary' }}">{{ summary.status.replace('_', ' ') }}</span>
+      {% if summary.overdue %}<span class="badge text-bg-danger">Overdue {{ summary.overdue_days }}d</span>{% endif %}
     </td>
-    <td>{{ '%.2f'|format(r.total) }}</td>
+    <td>{{ '%.2f'|format(summary.billed) }}</td>
     <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=r.id) }}">View</a></td>
   </tr>
   {% else %}<tr><td colspan="7" class="text-muted">No rentals.</td></tr>{% endfor %}
