@@ -6,16 +6,17 @@
 {% block content %}
 {{ ui.page_header('Rentals', 'Tools out, returns, and payments at a glance.') }}
 <div class="filter-bar" aria-label="Filter rentals">
-  <a class="btn btn-sm {% if not status %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals') }}">All</a>
-  <a class="btn btn-sm {% if status == 'active' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='active') }}">Active</a>
-  <a class="btn btn-sm {% if status == 'partially_returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='partially_returned') }}">Partially returned</a>
-  <a class="btn btn-sm {% if status == 'returned_unpaid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned_unpaid') }}">Returned unpaid</a>
-  <a class="btn btn-sm {% if status == 'paid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='paid') }}">Paid</a>
+  <a class="btn btn-sm {% if not status %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', q=q) }}">All</a>
+  <a class="btn btn-sm {% if status == 'active' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='active', q=q) }}">Active</a>
+  <a class="btn btn-sm {% if status == 'partially_returned' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='partially_returned', q=q) }}">Partially returned</a>
+  <a class="btn btn-sm {% if status == 'returned_unpaid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='returned_unpaid', q=q) }}">Returned unpaid</a>
+  <a class="btn btn-sm {% if status == 'paid' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ url_for('rentals.list_rentals', status='paid', q=q) }}">Paid</a>
 </div>
-<form class="search-bar" onsubmit="return false;">
+<form class="search-bar" method="get">
   <label class="visually-hidden" for="rentalSearch">Search rentals</label>
-  <input id="rentalSearch" class="form-control" placeholder="Search by rental, customer or date">
-  <button class="btn btn-outline-secondary" type="button">{{ ui.icon('search', 18) }} Search</button>
+  <input id="rentalSearch" class="form-control" name="q" value="{{ q or '' }}" placeholder="Search by invoice, customer or ID number">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <button class="btn btn-outline-secondary" type="submit">{{ ui.icon('search', 18) }} Search</button>
 </form>
 
 {% if rentals %}
@@ -27,7 +28,7 @@
       {% for r in rentals %}
       {% set summary = summaries[r.id] %}
       <tr class="table-row-link" data-rental-row data-href="{{ url_for('rentals.detail', rental_id=r.id) }}">
-        <td class="row-title">Rental #{{ r.id }}</td>
+        <td class="row-title">{{ r.invoice_no }}<div class="muted small">Rental #{{ r.id }}</div></td>
         <td>{{ r.customer.name }}</td>
         <td>{{ r.rented_out_at.strftime('%Y-%m-%d') if r.rented_out_at else '—' }}</td>
         <td>{{ r.due_at.strftime('%Y-%m-%d') if r.due_at else '—' }}</td>
@@ -46,7 +47,4 @@
 {% else %}
 {{ ui.empty_state('No rentals found', 'Start a rental or change the status filter.', 'New rental', url_for('rentals.new_rental')) }}
 {% endif %}
-{% endblock %}
-{% block scripts %}
-<script>window.uiInitSearchFilter('#rentalSearch', '[data-rental-row]');</script>
 {% endblock %}

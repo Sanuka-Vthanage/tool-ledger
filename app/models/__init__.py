@@ -5,6 +5,7 @@ from .stock_movement import StockMovement
 from .sale import Sale, SaleItem
 from .rental import Rental, RentalItem
 from .rental_events import Payment, RentalReturn, RentalReturnLine
+from .invoice import InvoiceCounter
 from .audit import AuditLog
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "RentalReturn",
     "RentalReturnLine",
     "Payment",
+    "InvoiceCounter",
     "AuditLog",
 ]

@@ -2,7 +2,7 @@
 {% import '_macros.html' as ui %}
 {% block title %}Sale #{{ sale.id }} · ToolLedger{% endblock %}
 {% block page_title %}Sale #{{ sale.id }}{% endblock %}
-{% block page_meta %}<p class="topbar-meta">{{ sale.created_at.strftime('%Y-%m-%d %H:%M') if sale.created_at else '' }}</p>{% endblock %}
+{% block page_meta %}<p class="topbar-meta">{{ sale.invoice_no }} · {{ sale.created_at.strftime('%Y-%m-%d %H:%M') if sale.created_at else '' }}</p>{% endblock %}
 {% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('sales.new_sale') }}">{{ ui.icon('plus', 18) }} New sale</a>{% endblock %}
 {% block content %}
 {{ ui.page_header('Sale #' ~ sale.id, 'Line items and payment details.', url_for('sales.list_sales'), 'Back to sales') }}

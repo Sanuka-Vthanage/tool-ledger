@@ -97,6 +97,68 @@
     update();
   };
 
+  window.uiInitNewCustomerModals = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-customer-form]'), function (form) {
+      const select = document.querySelector(form.dataset.customerSelect || '#customerSelect');
+      const modalElement = form.closest('[data-customer-modal]');
+      const modal = modalElement && window.bootstrap
+        ? window.bootstrap.Modal.getOrCreateInstance(modalElement)
+        : null;
+      const submit = form.querySelector('[data-customer-submit]');
+      const fields = {};
+      Array.prototype.forEach.call(form.querySelectorAll('[data-customer-field]'), function (input) {
+        fields[input.dataset.customerField] = {
+          input: input,
+          error: form.querySelector('[data-customer-error="' + input.dataset.customerField + '"]'),
+        };
+      });
+
+      function clearErrors() {
+        Object.keys(fields).forEach(function (key) {
+          fields[key].input.classList.remove('is-invalid');
+          if (fields[key].error) fields[key].error.textContent = '';
+        });
+      }
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        clearErrors();
+        if (submit) submit.disabled = true;
+        try {
+          const payload = {};
+          Object.keys(fields).forEach(function (key) { payload[key] = fields[key].input.value; });
+          const response = await fetch(form.dataset.customerUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            const errors = data.errors || {};
+            Object.keys(errors).forEach(function (key) {
+              if (fields[key]) {
+                fields[key].input.classList.add('is-invalid');
+                if (fields[key].error) fields[key].error.textContent = errors[key];
+              } else {
+                window.uiToast(errors[key], 'danger');
+              }
+            });
+            if (!Object.keys(errors).length) window.uiToast('Could not create customer.', 'danger');
+            return;
+          }
+          window.uiAddCustomerOption(select && select.tomselect, select, data.id, data.name);
+          form.reset();
+          if (modal) modal.hide();
+          window.uiToast('Customer added.', 'success');
+        } catch (error) {
+          window.uiToast('Could not create customer.', 'danger');
+        } finally {
+          if (submit) submit.disabled = false;
+        }
+      });
+    });
+  };
+
   window.uiInitRowLinks = function () {
     Array.prototype.forEach.call(document.querySelectorAll('tr[data-href]'), function (row) {
       row.setAttribute('tabindex', '0');

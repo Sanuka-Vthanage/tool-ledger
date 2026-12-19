@@ -11,7 +11,9 @@ class Sale(db.Model):
     STATUS_CANCELLED = "cancelled"
 
     id = db.Column(db.Integer, primary_key=True)
+    invoice_no = db.Column(db.String(16), nullable=False, unique=True, index=True)
     customer_id = db.Column(db.Integer, db.ForeignKey("customers.id"), nullable=True)
+
     department = db.Column(db.String(20), nullable=False, default="sales")
     status = db.Column(db.String(20), nullable=False, default=STATUS_COMPLETED)
     subtotal = db.Column(db.Numeric(12, 2), nullable=False, default=Decimal("0.00"))

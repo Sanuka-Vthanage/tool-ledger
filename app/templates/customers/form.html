@@ -2,7 +2,7 @@
 {% import '_macros.html' as ui %}
 {% block title %}{{ 'Edit customer' if customer else 'New customer' }} · ToolLedger{% endblock %}
 {% block page_title %}{{ 'Edit customer' if customer else 'New customer' }}{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="customerForm">Save customer</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Edit customer' if customer else 'New customer', 'Keep contact details ready for calls and records.', url_for('customers.list_customers'), 'Back to customers') }}
 <form method="post" id="customerForm" class="panel" style="max-width: 680px;">
@@ -22,6 +22,6 @@
     <label class="form-label" for="customerNotes">Notes</label>
     <textarea id="customerNotes" name="notes" class="form-control" rows="2">{{ customer.notes if customer and customer.notes else '' }}</textarea>
   </div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('customers.list_customers') }}">Cancel</a>
+  {{ ui.form_footer(url_for('customers.list_customers'), 'Save customer', 'customerForm') }}
 </form>
 {% endblock %}

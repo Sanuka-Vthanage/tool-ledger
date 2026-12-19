@@ -2,8 +2,8 @@
 {% import '_macros.html' as ui %}
 {% block title %}Rental #{{ rental.id }} · ToolLedger{% endblock %}
 {% block page_title %}Rental #{{ rental.id }}{% endblock %}
-{% block page_meta %}<p class="topbar-meta">{{ rental.customer.name }}</p>{% endblock %}
-{% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('rentals.record_activity_route', rental_id=rental.id) }}">{{ ui.icon('plus', 18) }} Record activity</a>{% endblock %}
+{% block page_meta %}<p class="topbar-meta">{{ rental.invoice_no }} · {{ rental.customer.name }}</p>{% endblock %}
+{% block topbar_action %}<a class="btn btn-outline-secondary" href="{{ url_for('rentals.record_activity_route', rental_id=rental.id) }}">Record activity</a>{% endblock %}
 {% block content %}
 {{ ui.page_header('Rental #' ~ rental.id, 'Out ' ~ rental.rented_out_at.strftime('%Y-%m-%d %H:%M') ~ ' · due ' ~ (rental.due_at.strftime('%Y-%m-%d %H:%M') if rental.due_at else 'no due date'), url_for('rentals.list_rentals'), 'Back to rentals') }}
 
@@ -44,6 +44,59 @@
   </div>
 </section>
 
+{% if current_user.role in ['owner', 'rental_clerk'] %}
+<section class="panel mb-3" aria-labelledby="depositsTitle">
+  <h2 class="panel-title" id="depositsTitle">Deposits</h2>
+  <p class="panel-note">Held deposits are not income. Applied deposits count on the day they are applied.</p>
+  <form class="row g-2 align-items-end" method="post" action="{{ url_for('rentals.record_deposit_route', rental_id=rental.id) }}">
+    <div class="col-sm-3">
+      <label class="form-label" for="depositAmount">Amount</label>
+      <input class="form-control" id="depositAmount" name="amount" type="number" step="0.01" min="0.01" required>
+    </div>
+    <div class="col-sm-3">
+      <label class="form-label" for="depositMethod">Method</label>
+      <select class="form-select" id="depositMethod" name="method"><option value="cash">Cash</option><option value="card">Card</option></select>
+    </div>
+    <div class="col-sm-4">
+      <label class="form-label" for="depositNote">Note</label>
+      <input class="form-control" id="depositNote" name="note">
+    </div>
+    <div class="col-sm-2"><button class="btn btn-outline-primary w-100" type="submit">Hold deposit</button></div>
+  </form>
+  {% if deposits %}
+  <div class="table-responsive mt-3">
+    <table class="table align-middle">
+      <thead><tr><th>Deposit</th><th class="money">Held</th><th class="money">Remaining</th><th style="width: 260px">Action</th></tr></thead>
+      <tbody>
+      {% for deposit in deposits %}
+        {% set remaining = deposit_remaining.get(deposit.id, deposit.amount) %}
+        <tr>
+          <td class="row-title">Deposit #{{ deposit.id }}<div class="muted small">{{ deposit.note or deposit.method|capitalize }}</div></td>
+          <td class="money">{{ ui.money(deposit.amount) }}</td>
+          <td class="money">{{ ui.money(remaining) }}</td>
+          <td>
+            <div class="d-flex gap-2 flex-wrap">
+              {% if remaining > 0 %}
+              <form class="d-flex gap-1" method="post" action="{{ url_for('rentals.apply_deposit_route', deposit_id=deposit.id) }}">
+                <input class="form-control" name="amount" type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(remaining) }}" value="{{ '%.2f'|format(remaining) }}" aria-label="Amount to apply">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Apply</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('rentals.refund_deposit_route', deposit_id=deposit.id) }}">
+                <input type="hidden" name="reason" value="Refunded from rental detail">
+                <button class="btn btn-outline-danger btn-sm" type="submit" {% if remaining <= 0 %}disabled{% endif %}>Refund</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="panel">
   <h2 class="panel-title">Timeline</h2>
   {% if events %}
@@ -52,7 +105,7 @@
     <li class="timeline-item {{ 'timeline-item--payment' if event.kind == 'payment' else '' }} {% if event.obj.voided %}muted{% endif %}">
       <div class="timeline-head">
         <div>
-          <strong>{{ 'Return #' ~ event.obj.id if event.kind == 'return' else 'Payment #' ~ event.obj.id }}</strong>
+          <strong>{% if event.kind == 'return' %}Return #{{ event.obj.id }}{% elif event.obj.kind == 'deposit_held' %}Deposit held #{{ event.obj.id }}{% elif event.obj.kind == 'deposit_refund' %}Deposit refund #{{ event.obj.id }}{% else %}Payment #{{ event.obj.id }}{% endif %}</strong>
           <span class="muted small">{{ event.obj.returned_at.strftime('%Y-%m-%d %H:%M') if event.kind == 'return' and event.obj.returned_at else event.obj.paid_at.strftime('%Y-%m-%d %H:%M') if event.obj.paid_at else '' }}</span>
           {% if event.obj.voided %}{{ ui.status_chip('voided') }}{% endif %}
         </div>

@@ -698,6 +698,26 @@ textarea.form-control {
   font-weight: 600;
 }
 
+.form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--tl-line);
+}
+
+.form-footer .btn {
+  min-width: 120px;
+}
+
+.week-breakdown summary {
+  cursor: pointer;
+  color: var(--tl-ink-soft);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .figure-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1034,6 +1054,23 @@ textarea.form-control {
 
   .modal-dialog {
     margin: 0.75rem;
+  }
+
+  .form-footer {
+    position: sticky;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    z-index: 20;
+    margin: 1.25rem -0.85rem 0;
+    padding: 0.75rem 0.85rem;
+    border-top: 1px solid var(--tl-line);
+    border-radius: 0.75rem 0.75rem 0 0;
+    background: var(--tl-panel);
+    box-shadow: 0 -8px 20px rgb(30 42 51 / 8%);
+  }
+
+  .form-footer .btn {
+    flex: 1 1 0;
+    min-width: 0;
   }
 }
 

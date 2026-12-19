@@ -4,9 +4,11 @@ from decimal import Decimal
 from app.extensions import db
 from app.models.customer import Customer
 from app.models.item import Item
+from app.models.rental_events import Payment
 from app.models.sale import Sale, SaleItem
 from app.models.stock_movement import StockMovement
 from app.services.inventory import apply_stock_movement
+from app.services.invoices import create_with_invoice
 
 
 def _money(value):
@@ -14,65 +16,86 @@ def _money(value):
 
 
 def create_sale(*, customer_id, items, payment_method, created_by_id, note=None, discount=Decimal("0.00")):
-    """items: list of {item_id, quantity}"""
-    if not items:
-        raise ValueError("sale must have at least one item")
+    """Create a completed sale, its payment row, and stock movements."""
 
-    customer = None
-    if customer_id:
-        customer = db.session.get(Customer, int(customer_id))
-        if customer is None:
-            raise ValueError("customer not found")
+    def build(invoice_no):
+        if not items:
+            raise ValueError("sale must have at least one item")
 
-    sale = Sale(
-        customer_id=customer.id if customer else None,
-        department=StockMovement.DEPT_SALES,
-        status=Sale.STATUS_COMPLETED,
-        payment_method=payment_method or "cash",
-        paid_at=datetime.now(timezone.utc),
-        created_by_id=created_by_id,
-        note=note or None,
-        discount=_money(discount),
-    )
-    db.session.add(sale)
-    db.session.flush()
+        customer = None
+        if customer_id:
+            customer = db.session.get(Customer, int(customer_id))
+            if customer is None:
+                raise ValueError("customer not found")
 
-    subtotal = Decimal("0.00")
-    for line in items:
-        item = db.session.get(Item, int(line["item_id"]))
-        if item is None:
-            raise ValueError("item not found")
-        if not item.can_sell:
-            raise ValueError(f"{item.name} is not for sale")
-        qty = int(line["quantity"])
-        if qty <= 0:
-            raise ValueError("quantity must be positive")
-        unit_price = _money(item.sale_price)
-        line_total = _money(unit_price * qty)
-        subtotal += line_total
-        db.session.add(
-            SaleItem(
-                sale_id=sale.id,
+        method = payment_method or "cash"
+        paid_at = datetime.now(timezone.utc)
+        sale = Sale(
+            invoice_no=invoice_no,
+            customer_id=customer.id if customer else None,
+            department=StockMovement.DEPT_SALES,
+            status=Sale.STATUS_COMPLETED,
+            payment_method=method,
+            paid_at=paid_at,
+            created_by_id=created_by_id,
+            note=note or None,
+            discount=_money(discount),
+        )
+        db.session.add(sale)
+        db.session.flush()
+
+        subtotal = Decimal("0.00")
+        for line in items:
+            item = db.session.get(Item, int(line["item_id"]))
+            if item is None:
+                raise ValueError("item not found")
+            if not item.can_sell:
+                raise ValueError(f"{item.name} is not for sale")
+            qty = int(line["quantity"])
+            if qty <= 0:
+                raise ValueError("quantity must be positive")
+            unit_price = _money(item.sale_price)
+            line_total = _money(unit_price * qty)
+            subtotal += line_total
+            db.session.add(
+                SaleItem(
+                    sale_id=sale.id,
+                    item_id=item.id,
+                    quantity=qty,
+                    unit_price=unit_price,
+                    line_total=line_total,
+                )
+            )
+            apply_stock_movement(
                 item_id=item.id,
-                quantity=qty,
-                unit_price=unit_price,
-                line_total=line_total,
+                quantity_delta=-qty,
+                reason=StockMovement.REASON_SALE,
+                department=StockMovement.DEPT_SALES,
+                created_by_id=created_by_id,
+                ref_type="sale",
+                ref_id=sale.id,
+            )
+
+        sale.subtotal = _money(subtotal)
+        sale.total = _money(max(Decimal("0.00"), sale.subtotal - _money(discount)))
+
+        immediate = method.lower() != "credit"
+        db.session.add(
+            Payment(
+                sale_id=sale.id,
+                amount=sale.total if immediate else Decimal("0.00"),
+                method=method,
+                department=StockMovement.DEPT_SALES,
+                kind=Payment.KIND_PAYMENT,
+                paid_at=paid_at,
+                note="Sale payment" if immediate else "Credit sale",
+                created_by_id=created_by_id,
             )
         )
-        apply_stock_movement(
-            item_id=item.id,
-            quantity_delta=-qty,
-            reason=StockMovement.REASON_SALE,
-            department=StockMovement.DEPT_SALES,
-            created_by_id=created_by_id,
-            ref_type="sale",
-            ref_id=sale.id,
-        )
+        db.session.commit()
+        return sale
 
-    sale.subtotal = _money(subtotal)
-    sale.total = _money(max(Decimal("0.00"), sale.subtotal - _money(discount)))
-    db.session.commit()
-    return sale
+    return create_with_invoice(build, "S")
 
 
 def get_sale_balance(sale):

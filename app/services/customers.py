@@ -12,6 +12,29 @@ from app.services.rental_pricing import money
 ZERO = money(Decimal("0.00"))
 
 
+def normalize_id_number(value):
+    return "".join((value or "").split()).upper()
+
+
+def search_customers(q):
+    query = Customer.query.order_by(Customer.name)
+    needle = (q or "").strip()
+    if not needle:
+        return query.all()
+    like = f"%{needle}%"
+    sql_matches = query.filter(
+        Customer.name.ilike(like) | Customer.phone.ilike(like)
+    ).all()
+    normalized = normalize_id_number(needle)
+    id_matches = [
+        customer
+        for customer in query.all()
+        if normalized and normalized in normalize_id_number(customer.id_number)
+    ]
+    matches = {customer.id: customer for customer in [*sql_matches, *id_matches]}
+    return sorted(matches.values(), key=lambda customer: customer.name)
+
+
 class CustomerValidationError(ValueError):
     def __init__(self, errors):
         self.errors = errors

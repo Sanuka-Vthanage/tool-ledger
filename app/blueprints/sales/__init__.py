@@ -9,6 +9,7 @@ from app.models.item import Item
 from app.models.sale import Sale
 from app.services.auth import roles_required
 from app.services.sales import create_sale
+from app.services.search import search_sales
 
 bp = Blueprint("sales", __name__)
 
@@ -16,8 +17,9 @@ bp = Blueprint("sales", __name__)
 @bp.route("/")
 @roles_required("cashier")
 def list_sales():
-    sales = Sale.query.order_by(Sale.created_at.desc()).limit(200).all()
-    return render_template("sales/list.html", sales=sales)
+    q = (request.args.get("q") or "").strip()
+    sales = search_sales(q)
+    return render_template("sales/list.html", sales=sales, q=q)
 
 
 @bp.route("/new", methods=["GET", "POST"])

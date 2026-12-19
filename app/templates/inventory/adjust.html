@@ -2,7 +2,7 @@
 {% import '_macros.html' as ui %}
 {% block title %}Adjust stock · ToolLedger{% endblock %}
 {% block page_title %}Adjust stock{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="adjustForm">Apply adjustment</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Adjust stock', 'Record stock coming in or going out.', url_for('inventory.list_items'), 'Back to inventory') }}
 <div class="panel" style="max-width: 620px;">
@@ -33,7 +33,7 @@
       <label class="form-label" for="adjustNote">Note</label>
       <input id="adjustNote" name="note" class="form-control">
     </div>
-    <a class="btn btn-outline-secondary" href="{{ url_for('inventory.list_items') }}">Cancel</a>
+    {{ ui.form_footer(url_for('inventory.list_items'), 'Apply adjustment', 'adjustForm') }}
   </form>
 </div>
 {% endblock %}

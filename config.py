@@ -13,6 +13,7 @@ class Config:
 
     MONEY_QUANT = "0.01"
     MONEY_ROUNDING = ROUND_HALF_UP
+    WEEK_START = 0
 
 
 class TestConfig(Config):
@@ -22,3 +23,6 @@ class TestConfig(Config):
     )
     WTF_CSRF_ENABLED = False
     SECRET_KEY = "test-secret"
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "connect_args": {"check_same_thread": False, "timeout": 30}
+    }

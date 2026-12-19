@@ -3,7 +3,7 @@
 {% block title %}Record return · ToolLedger{% endblock %}
 {% block page_title %}Record return{% endblock %}
 {% block page_meta %}<p class="topbar-meta">Rental #{{ rental.id }} · {{ rental.customer.name }}</p>{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="returnForm">Record return</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Record return', 'Choose what is coming back and in what condition.', url_for('rentals.detail', rental_id=rental.id), 'Back to rental') }}
 <form method="post" id="returnForm" class="panel">
@@ -38,7 +38,7 @@
       </tbody>
     </table>
   </div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
+  {{ ui.form_footer(url_for('rentals.detail', rental_id=rental.id), 'Record return', 'returnForm') }}
 </form>
 {% endblock %}
 {% block scripts %}

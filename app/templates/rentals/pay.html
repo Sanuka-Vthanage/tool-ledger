@@ -3,7 +3,7 @@
 {% block title %}Record payment · ToolLedger{% endblock %}
 {% block page_title %}Record payment{% endblock %}
 {% block page_meta %}<p class="topbar-meta">Rental #{{ rental.id }} · {{ rental.customer.name }}</p>{% endblock %}
-{% block topbar_action %}{% if summary.balance > 0 %}<button class="btn btn-primary" type="submit" form="paymentForm">Record payment</button>{% endif %}{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Record payment', 'Apply a payment to the rental balance.', url_for('rentals.detail', rental_id=rental.id), 'Back to rental') }}
 
@@ -42,7 +42,7 @@
     <label class="form-label" for="paymentNote">Note</label>
     <input id="paymentNote" name="note" class="form-control">
   </div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
+  {{ ui.form_footer(url_for('rentals.detail', rental_id=rental.id), 'Record payment', 'paymentForm') }}
 </form>
 {% endif %}
 {% endblock %}

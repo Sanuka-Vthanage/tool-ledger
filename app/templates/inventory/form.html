@@ -2,7 +2,7 @@
 {% import '_macros.html' as ui %}
 {% block title %}{{ 'Edit item' if item else 'New item' }} · ToolLedger{% endblock %}
 {% block page_title %}{{ 'Edit item' if item else 'New item' }}{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="itemForm">Save item</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Edit item' if item else 'New item', 'Set pricing, rent rates and starting stock.', url_for('inventory.list_items'), 'Back to inventory') }}
 <form method="post" id="itemForm" class="panel">
@@ -51,8 +51,6 @@
       {% if item %}<label class="form-check"><input class="form-check-input" type="checkbox" name="active" {% if item.active %}checked{% endif %}> <span class="form-check-label">Active</span></label>{% endif %}
     </div>
   </div>
-  <div class="mt-3 d-flex gap-2 flex-wrap">
-    <a class="btn btn-outline-secondary" href="{{ url_for('inventory.list_items') }}">Cancel</a>
-  </div>
+  {{ ui.form_footer(url_for('inventory.list_items'), 'Save item', 'itemForm') }}
 </form>
 {% endblock %}

@@ -3,7 +3,7 @@
 {% block title %}Record rental activity · ToolLedger{% endblock %}
 {% block page_title %}Record rental activity{% endblock %}
 {% block page_meta %}<p class="topbar-meta">Rental #{{ rental.id }} · {{ rental.customer.name }}</p>{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="activityForm">Save rental activity</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('Record rental activity', 'Return tools and take payment in one step.', url_for('rentals.detail', rental_id=rental.id), 'Back to rental') }}
 
@@ -87,7 +87,7 @@
       <input id="paymentNote" name="payment_note" class="form-control">
     </div>
   </div>
-  <a class="btn btn-outline-secondary mt-3" href="{{ url_for('rentals.detail', rental_id=rental.id) }}">Cancel</a>
+  {{ ui.form_footer(url_for('rentals.detail', rental_id=rental.id), 'Save rental activity', 'activityForm') }}
 </form>
 
 {% if current_user.role == 'owner' %}

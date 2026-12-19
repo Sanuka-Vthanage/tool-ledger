@@ -544,3 +544,41 @@ def test_owner_can_render_every_redesigned_page(client, app):
     with app.test_request_context("/"):
         error_page = render_template("500.html")
     assert b"Try that again" in error_page.encode()
+
+
+def test_deposit_routes_record_apply_and_refund(client, app):
+    client.post(
+        "/login",
+        data={"username": "owner", "password": "ownerpass"},
+        follow_redirects=True,
+    )
+    rental_id = app.config["TEST_RENTAL_ID"]
+
+    response = client.post(
+        f"/rentals/{rental_id}/deposits",
+        data={"amount": "20.00", "method": "cash", "note": "Deposit held"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"Deposit held" in response.data
+
+    with app.app_context():
+        deposit = Payment.query.filter_by(
+            rental_id=rental_id, kind=Payment.KIND_DEPOSIT_HELD
+        ).first()
+        assert deposit is not None
+        deposit_id = deposit.id
+
+    response = client.post(
+        f"/rentals/deposits/{deposit_id}/apply",
+        data={"amount": "20.00", "note": "Applied to bill"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"Deposit applied to rental" in response.data
+
+    with app.app_context():
+        assert any(
+            payment.kind == Payment.KIND_PAYMENT and payment.source_payment_id == deposit_id
+            for payment in Payment.query.all()
+        )

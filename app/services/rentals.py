@@ -11,6 +11,7 @@ from app.models.rental_events import Payment, RentalReturn, RentalReturnLine
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.services.inventory import apply_stock_movement
+from app.services.invoices import create_with_invoice
 from app.services.rental_pricing import RateCard, choose_best_rental_charge, money
 
 ZERO = money(Decimal("0.00"))
@@ -198,6 +199,25 @@ def _sync_rental(rental, as_of=None):
 
 
 def create_rental(*, customer_id, items, rented_out_at, due_at, created_by_id, note=None):
+    """Create an Active rental with a server-generated invoice number."""
+
+    def build(invoice_no):
+        return _create_rental_with_invoice(
+            invoice_no,
+            customer_id=customer_id,
+            items=items,
+            rented_out_at=rented_out_at,
+            due_at=due_at,
+            created_by_id=created_by_id,
+            note=note,
+        )
+
+    return create_with_invoice(build, "R")
+
+
+def _create_rental_with_invoice(
+    invoice_no, *, customer_id, items, rented_out_at, due_at, created_by_id, note=None
+):
     """Create an Active rental. Bill totals are derived later from return/payment events."""
     if not items:
         raise ValueError("rental must have at least one item")
@@ -212,6 +232,7 @@ def create_rental(*, customer_id, items, rented_out_at, due_at, created_by_id, n
         raise ValueError("due_at must be after rented_out_at")
 
     rental = Rental(
+        invoice_no=invoice_no,
         customer_id=customer.id,
         department=StockMovement.DEPT_RENTAL,
         status=Rental.STATUS_ACTIVE,
@@ -420,6 +441,8 @@ def _record_payment(
         sale_id=sale_id,
         amount=amount,
         method=method or "cash",
+        department=StockMovement.DEPT_SALES if sale_id else StockMovement.DEPT_RENTAL,
+        kind=Payment.KIND_PAYMENT,
         paid_at=as_utc(paid_at) or datetime.now(timezone.utc),
         note=note or None,
         created_by_id=created_by_id,

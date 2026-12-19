@@ -8,6 +8,7 @@ from app.services.customers import (
     CustomerValidationError,
     create_customer,
     get_customer_profile,
+    search_customers,
     update_customer,
 )
 
@@ -18,11 +19,7 @@ bp = Blueprint("customers", __name__)
 @roles_required("cashier", "rental_clerk", "storekeeper")
 def list_customers():
     q = (request.args.get("q") or "").strip()
-    query = Customer.query.order_by(Customer.name)
-    if q:
-        like = f"%{q}%"
-        query = query.filter((Customer.name.ilike(like)) | (Customer.phone.ilike(like)))
-    return render_template("customers/list.html", customers=query.all(), q=q)
+    return render_template("customers/list.html", customers=search_customers(q), q=q)
 
 
 @bp.route("/new", methods=["GET", "POST"])

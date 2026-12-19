@@ -14,7 +14,9 @@ class Rental(db.Model):
     STATUS_CANCELLED = "cancelled"
 
     id = db.Column(db.Integer, primary_key=True)
+    invoice_no = db.Column(db.String(16), nullable=False, unique=True, index=True)
     customer_id = db.Column(db.Integer, db.ForeignKey("customers.id"), nullable=False)
+
     department = db.Column(db.String(20), nullable=False, default="rental")
     status = db.Column(db.String(20), nullable=False, default=STATUS_ACTIVE)
     rented_out_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

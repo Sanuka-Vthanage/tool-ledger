@@ -2,17 +2,20 @@
 {% import '_macros.html' as ui %}
 {% block title %}New sale · ToolLedger{% endblock %}
 {% block page_title %}New sale{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="saleForm">Complete sale</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('New sale', 'Add items, then confirm payment and total.', url_for('sales.list_sales'), 'Back to sales') }}
 <form method="post" id="saleForm" class="panel" data-line-items>
   <div class="row g-3">
     <div class="col-lg-5">
       <label class="form-label" for="customerSelect">Customer</label>
-      <select name="customer_id" id="customerSelect" class="form-select" data-placeholder="Search customers">
-        <option value="">Walk-in</option>
-        {% for c in customers %}<option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}
-      </select>
+      <div class="d-flex gap-2 align-items-start">
+        <select name="customer_id" id="customerSelect" class="form-select" data-placeholder="Search customers">
+          <option value="">Walk-in</option>
+          {% for c in customers %}<option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}
+        </select>
+        <button type="button" class="btn btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#newCustomerModal">+ New customer</button>
+      </div>
     </div>
     <div class="col-lg-3">
       <label class="form-label" for="paymentMethod">Payment method</label>
@@ -51,7 +54,7 @@
                 {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
               </select>
             </td>
-            <td><label class="visually-hidden" for="saleQty1">Quantity</label><input id="saleQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+            <td><label class="visually-hidden" for="saleQty1">Quantity</label><input id="saleQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
             <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
           </tr>
         </tbody>
@@ -63,8 +66,10 @@
     <label class="form-label" for="saleNote">Note</label>
     <input id="saleNote" name="note" class="form-control">
   </div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('sales.list_sales') }}">Cancel</a>
+  {{ ui.form_footer(url_for('sales.list_sales'), 'Complete sale', 'saleForm') }}
 </form>
+
+{{ ui.new_customer_modal('#customerSelect', url_for('customers.create_customer_json')) }}
 
 <template id="saleRowTemplate">
   <tr>
@@ -75,7 +80,7 @@
         {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
       </select>
     </td>
-    <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+    <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
     <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
   </tr>
 </template>

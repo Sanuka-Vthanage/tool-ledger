@@ -5,10 +5,6 @@
 {% block page_meta %}<p class="topbar-meta">Today at a glance</p>{% endblock %}
 {% block topbar_action %}<a class="btn btn-primary" href="{{ url_for('rentals.new_rental') }}">{{ ui.icon('plus', 18) }} New rental</a>{% endblock %}
 {% block content %}
-{% set owed = namespace(value=0) %}
-{% for entry in overdue_rentals %}
-  {% if entry.summary.balance > 0 %}{% set owed.value = owed.value + entry.summary.balance %}{% endif %}
-{% endfor %}
 {{ ui.page_header('Dashboard', 'Out right now, with the most urgent tools first.') }}
 
 <section class="panel" aria-labelledby="outRightNowTitle">
@@ -46,14 +42,35 @@
 
 <div class="figure-grid" aria-label="Small figures">
   <div class="figure-card">
-    <div class="figure-label">Owed amount</div>
-    <div class="figure-value">{{ ui.money(owed.value) }}</div>
-    <div class="muted small">On overdue rentals</div>
+    <div class="figure-label">Today</div>
+    <div class="figure-value">{{ ui.money(income.today.total) }}</div>
+    <div class="muted small">Rental {{ ui.money(income.today.rental) }} · Sales {{ ui.money(income.today.sales) }}</div>
   </div>
   <div class="figure-card">
-    <div class="figure-label">Today's income</div>
-    <div class="figure-value">{{ ui.money(sales_total) }}</div>
-    <div class="muted small">Completed sales total</div>
+    <div class="figure-label">This week</div>
+    <div class="figure-value">{{ ui.money(income.week.total) }}</div>
+    <div class="muted small">Rental {{ ui.money(income.week.rental) }} · Sales {{ ui.money(income.week.sales) }}</div>
+    <details class="week-breakdown">
+      <summary>Daily breakdown</summary>
+      <table class="table table-sm mt-2">
+        <thead><tr><th>Date</th><th class="money">Rental</th><th class="money">Sales</th><th class="money">Total</th></tr></thead>
+        <tbody>
+        {% for row in income.week.daily %}
+          <tr>
+            <td>{{ row.date }}</td>
+            <td class="money">{{ ui.money(row.rental) }}</td>
+            <td class="money">{{ ui.money(row.sales) }}</td>
+            <td class="money">{{ ui.money(row.total) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+  </div>
+  <div class="figure-card">
+    <div class="figure-label">Owed</div>
+    <div class="figure-value">{{ ui.money(owed.total) }}</div>
+    <div class="muted small">Overdue {{ ui.money(owed.overdue) }}</div>
   </div>
   <div class="figure-card">
     <div class="figure-label">Returned (unpaid)</div>

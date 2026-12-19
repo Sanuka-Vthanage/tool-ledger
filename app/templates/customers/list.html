@@ -7,7 +7,7 @@
 {{ ui.page_header('Customers', 'People who rent tools or buy from the shop.') }}
 <form class="search-bar" method="get">
   <label class="visually-hidden" for="customerSearch">Search customers</label>
-  <input id="customerSearch" class="form-control" name="q" value="{{ q or '' }}" placeholder="Search by name or phone">
+  <input id="customerSearch" class="form-control" name="q" value="{{ q or '' }}" placeholder="Search by name, ID number or phone">
   <button class="btn btn-outline-secondary" type="submit">{{ ui.icon('search', 18) }} Search</button>
 </form>
 

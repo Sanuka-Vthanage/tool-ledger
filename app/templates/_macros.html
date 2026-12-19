@@ -73,6 +73,49 @@
 </div>
 {% endmacro %}
 
+{% macro form_footer(cancel_url, label, form_id=None) %}
+<div class="form-footer">
+  <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+  <button class="btn btn-primary" type="submit"{% if form_id %} form="{{ form_id }}"{% endif %}>{{ label }}</button>
+</div>
+{% endmacro %}
+
+{% macro new_customer_modal(select_selector, action_url) %}
+<div class="modal" id="newCustomerModal" tabindex="-1" aria-labelledby="newCustomerModalLabel" aria-hidden="true" data-customer-modal>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form data-customer-form data-customer-select="{{ select_selector }}" data-customer-url="{{ action_url }}">
+        <div class="modal-header">
+          <h2 class="modal-title h6" id="newCustomerModalLabel">New customer</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="newCustomerName">Name</label>
+            <input name="name" id="newCustomerName" class="form-control" data-customer-field="name" required>
+            <div class="invalid-feedback" data-customer-error="name"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="newCustomerPhone">Phone</label>
+            <input name="phone" id="newCustomerPhone" class="form-control" data-customer-field="phone">
+            <div class="invalid-feedback" data-customer-error="phone"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="newCustomerIdNumber">ID number</label>
+            <input name="id_number" id="newCustomerIdNumber" class="form-control" data-customer-field="id_number">
+            <div class="invalid-feedback" data-customer-error="id_number"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-customer-submit>Save customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
 {% macro confirm_modal(id, title, message, action_url, confirm_label='Confirm', reason_label='Reason', reason_required=true) %}
 <div class="modal" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}Label" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">

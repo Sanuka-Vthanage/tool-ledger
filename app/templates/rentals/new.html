@@ -2,7 +2,7 @@
 {% import '_macros.html' as ui %}
 {% block title %}New rental · ToolLedger{% endblock %}
 {% block page_title %}New rental{% endblock %}
-{% block topbar_action %}<button class="btn btn-primary" type="submit" form="rentalForm">Create rental</button>{% endblock %}
+{% block topbar_action %}{% endblock %}
 {% block content %}
 {{ ui.page_header('New rental', 'Choose a customer and the tools going out.', url_for('rentals.list_rentals'), 'Back to rentals') }}
 <form method="post" id="rentalForm" class="panel" data-line-items>
@@ -50,7 +50,7 @@
                 {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.rent_daily_rate }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.rent_daily_rate) }}/day</option>{% endfor %}
               </select>
             </td>
-            <td><label class="visually-hidden" for="rentalQty1">Quantity</label><input id="rentalQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+            <td><label class="visually-hidden" for="rentalQty1">Quantity</label><input id="rentalQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
             <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
           </tr>
         </tbody>
@@ -62,42 +62,10 @@
     <label class="form-label" for="rentalNote">Note</label>
     <input id="rentalNote" name="note" class="form-control">
   </div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('rentals.list_rentals') }}">Cancel</a>
+  {{ ui.form_footer(url_for('rentals.list_rentals'), 'Create rental', 'rentalForm') }}
 </form>
 
-<div class="modal" id="newCustomerModal" tabindex="-1" aria-labelledby="newCustomerModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <form id="newCustomerForm">
-        <div class="modal-header">
-          <h2 class="modal-title h6" id="newCustomerModalLabel">New customer</h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label" for="newCustomerName">Name</label>
-            <input name="name" id="newCustomerName" class="form-control" required>
-            <div id="nameError" class="invalid-feedback"></div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="newCustomerPhone">Phone</label>
-            <input name="phone" id="newCustomerPhone" class="form-control">
-            <div id="phoneError" class="invalid-feedback"></div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="newCustomerIdNumber">ID number</label>
-            <input name="id_number" id="newCustomerIdNumber" class="form-control">
-            <div id="idNumberError" class="invalid-feedback"></div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="newCustomerSubmit">Save customer</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
+{{ ui.new_customer_modal('#customerSelect', url_for('customers.create_customer_json')) }}
 
 <template id="rentalRowTemplate">
   <tr>
@@ -108,7 +76,7 @@
         {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.rent_daily_rate }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.rent_daily_rate) }}/day</option>{% endfor %}
       </select>
     </td>
-    <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0"></td>
+    <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
     <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
   </tr>
 </template>
@@ -116,63 +84,7 @@
 {% block scripts %}
 <script>
 window.uiSetDefaultDateTime('rented_out_at');
-const customerSelect = document.getElementById('customerSelect');
-const customerInstance = window.uiInitCustomerSearch('#customerSelect');
+window.uiInitCustomerSearch('#customerSelect');
 window.uiInitLineItems({ root: '#rentalForm', templateId: 'rentalRowTemplate', priceKey: 'data-price' });
-
-const customerForm = document.getElementById('newCustomerForm');
-const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('newCustomerModal'));
-const submitButton = document.getElementById('newCustomerSubmit');
-const fields = {
-  name: { input: document.getElementById('newCustomerName'), error: document.getElementById('nameError') },
-  phone: { input: document.getElementById('newCustomerPhone'), error: document.getElementById('phoneError') },
-  id_number: { input: document.getElementById('newCustomerIdNumber'), error: document.getElementById('idNumberError') },
-};
-
-function clearErrors() {
-  Object.keys(fields).forEach(function (key) {
-    fields[key].input.classList.remove('is-invalid');
-    fields[key].error.textContent = '';
-  });
-}
-
-customerForm.addEventListener('submit', async function (event) {
-  event.preventDefault();
-  clearErrors();
-  submitButton.disabled = true;
-  try {
-    const response = await fetch("{{ url_for('customers.create_customer_json') }}", {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: fields.name.input.value,
-        phone: fields.phone.input.value,
-        id_number: fields.id_number.input.value,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      const errors = data.errors || {};
-      Object.keys(errors).forEach(function (key) {
-        if (fields[key]) {
-          fields[key].input.classList.add('is-invalid');
-          fields[key].error.textContent = errors[key];
-        } else {
-          window.uiToast(errors[key], 'danger');
-        }
-      });
-      if (!Object.keys(errors).length) window.uiToast('Could not create customer.', 'danger');
-      return;
-    }
-    window.uiAddCustomerOption(customerInstance, customerSelect, data.id, data.name);
-    customerForm.reset();
-    modal.hide();
-    window.uiToast('Customer added.', 'success');
-  } catch (error) {
-    window.uiToast('Could not create customer.', 'danger');
-  } finally {
-    submitButton.disabled = false;
-  }
-});
 </script>
 {% endblock %}

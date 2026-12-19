@@ -10,6 +10,7 @@ from app.models.item import Item
 from app.models.rental import Rental
 from app.models.rental_events import Payment, RentalReturn
 from app.services.auth import roles_required
+from app.services.deposits import applied_amount, apply_deposit, record_deposit, refund_deposit
 from app.services.rentals import (
     as_utc,
     create_rental,
@@ -20,6 +21,7 @@ from app.services.rentals import (
     void_payment,
     void_return,
 )
+from app.services.search import search_rentals
 
 bp = Blueprint("rentals", __name__)
 
@@ -34,12 +36,19 @@ def _parse_dt(value):
 @roles_required("rental_clerk")
 def list_rentals():
     status = request.args.get("status")
-    query = Rental.query.order_by(Rental.created_at.desc())
+    q = (request.args.get("q") or "").strip()
+    rentals = search_rentals(q, limit=None)
     if status:
-        query = query.filter_by(status=status)
-    rentals = query.limit(200).all()
+        rentals = [rental for rental in rentals if rental.status == status]
+    rentals = rentals[:200]
     summaries = {rental.id: get_rental_summary(rental) for rental in rentals}
-    return render_template("rentals/list.html", rentals=rentals, summaries=summaries, status=status)
+    return render_template(
+        "rentals/list.html",
+        rentals=rentals,
+        summaries=summaries,
+        status=status,
+        q=q,
+    )
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -94,7 +103,18 @@ def detail(rental_id):
         for payment in rental.payments
     )
     events.sort(key=lambda item: as_utc(item["at"]) or datetime.min, reverse=True)
-    return render_template("rentals/detail.html", rental=rental, summary=summary, events=events)
+    deposits = [payment for payment in rental.payments if payment.kind == Payment.KIND_DEPOSIT_HELD]
+    return render_template(
+        "rentals/detail.html",
+        rental=rental,
+        summary=summary,
+        events=events,
+        deposits=deposits,
+        deposit_remaining={
+            payment.id: max(Decimal("0.00"), payment.amount - applied_amount(payment.id))
+            for payment in deposits
+        },
+    )
 
 
 @bp.route("/<int:rental_id>/record", methods=["GET", "POST"])
@@ -208,6 +228,67 @@ def pay_rental(rental_id):
             db.session.rollback()
             flash(str(e), "danger")
     return render_template("rentals/pay.html", rental=rental, summary=summary)
+
+
+@bp.route("/<int:rental_id>/deposits", methods=["POST"])
+@roles_required("rental_clerk")
+def record_deposit_route(rental_id):
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    try:
+        record_deposit(
+            rental_id=rental.id,
+            amount=Decimal(request.form.get("amount") or "0"),
+            method=request.form.get("method") or "cash",
+            paid_at=_parse_dt(request.form.get("paid_at")),
+            note=(request.form.get("note") or "").strip() or None,
+            created_by_id=current_user.id,
+        )
+        flash("Deposit held.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("rentals.detail", rental_id=rental.id))
+
+
+@bp.route("/deposits/<int:deposit_id>/apply", methods=["POST"])
+@roles_required("rental_clerk")
+def apply_deposit_route(deposit_id):
+    deposit = db.session.get(Payment, deposit_id) or abort(404)
+    if deposit.kind != Payment.KIND_DEPOSIT_HELD:
+        abort(404)
+    try:
+        apply_deposit(
+            deposit_id=deposit.id,
+            amount=Decimal(request.form.get("amount") or "0"),
+            applied_at=_parse_dt(request.form.get("applied_at")),
+            created_by_id=current_user.id,
+            note=(request.form.get("note") or "").strip() or None,
+        )
+        flash("Deposit applied to rental.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("rentals.detail", rental_id=deposit.rental_id))
+
+
+@bp.route("/deposits/<int:deposit_id>/refund", methods=["POST"])
+@roles_required("rental_clerk")
+def refund_deposit_route(deposit_id):
+    deposit = db.session.get(Payment, deposit_id) or abort(404)
+    if deposit.kind != Payment.KIND_DEPOSIT_HELD:
+        abort(404)
+    try:
+        refund_deposit(
+            deposit_id=deposit.id,
+            reason=request.form.get("reason") or "",
+            created_by_id=current_user.id,
+            refunded_at=_parse_dt(request.form.get("refunded_at")),
+        )
+        flash("Deposit refunded.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("rentals.detail", rental_id=deposit.rental_id))
 
 
 @bp.route("/returns/<int:return_id>/void", methods=["GET", "POST"])
