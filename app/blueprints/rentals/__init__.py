@@ -9,8 +9,16 @@ from app.models.customer import Customer
 from app.models.item import Item
 from app.models.rental import Rental
 from app.models.rental_events import Payment, RentalReturn
+from app.models.rental_sale_line import RentalSaleLine
 from app.services.auth import roles_required
-from app.services.deposits import applied_amount, apply_deposit, record_deposit, refund_deposit
+from app.services.deposits import (
+    apply_deposit,
+    record_deposit,
+    refund_deposit,
+    remaining_amount,
+    settle_deposits,
+)
+from app.services.rental_sale_lines import add_rental_sale_line, void_rental_sale_line
 from app.services.rentals import (
     as_utc,
     create_rental,
@@ -30,6 +38,22 @@ def _parse_dt(value):
     if not value:
         return None
     return datetime.strptime(value, "%Y-%m-%dT%H:%M")
+
+
+def _parse_lines(item_field, qty_field, price_field=None):
+    ids = request.form.getlist(item_field)
+    quantities = request.form.getlist(qty_field)
+    prices = request.form.getlist(price_field) if price_field else []
+    lines = []
+    for index, (item_id, qty) in enumerate(zip(ids, quantities)):
+        if item_id and qty:
+            q = int(qty)
+            if q > 0:
+                line = {"item_id": int(item_id), "quantity": q}
+                if price_field and index < len(prices) and prices[index]:
+                    line["unit_price"] = Decimal(prices[index])
+                lines.append(line)
+    return lines
 
 
 @bp.route("/")
@@ -54,26 +78,25 @@ def list_rentals():
 @bp.route("/new", methods=["GET", "POST"])
 @roles_required("rental_clerk")
 def new_rental():
-    customers = Customer.query.order_by(Customer.name).all()
+    customers = Customer.query.order_by(Customer.id).all()
+    customers.sort(key=lambda c: (c.display_name.casefold(), c.id))
     items = Item.query.filter_by(active=True, can_rent=True).order_by(Item.name).all()
+    sale_items = Item.query.filter_by(active=True, can_sell=True).order_by(Item.name).all()
     selected_customer_id = request.args.get("customer_id", type=int)
+    selected_customer = db.session.get(Customer, selected_customer_id) if selected_customer_id else None
     if request.method == "POST":
         try:
-            item_ids = request.form.getlist("item_id")
-            quantities = request.form.getlist("quantity")
-            lines = []
-            for item_id, qty in zip(item_ids, quantities):
-                if item_id and qty:
-                    q = int(qty)
-                    if q > 0:
-                        lines.append({"item_id": int(item_id), "quantity": q})
             rental = create_rental(
                 customer_id=int(request.form["customer_id"]),
-                items=lines,
+                items=_parse_lines("item_id", "quantity"),
                 rented_out_at=_parse_dt(request.form.get("rented_out_at")),
                 due_at=_parse_dt(request.form.get("due_at")),
                 created_by_id=current_user.id,
                 note=(request.form.get("note") or "").strip() or None,
+                site_address=(request.form.get("site_address") or "").strip() or None,
+                deposit_amount=request.form.get("deposit_amount") or None,
+                deposit_method=request.form.get("deposit_method") or "cash",
+                sale_lines=_parse_lines("sale_item_id", "sale_quantity", "sale_unit_price"),
             )
             flash(f"Rental #{rental.id} created (Active).", "success")
             return redirect(url_for("rentals.detail", rental_id=rental.id))
@@ -81,11 +104,16 @@ def new_rental():
             db.session.rollback()
             flash(str(e), "danger")
             selected_customer_id = request.form.get("customer_id", type=int)
+            selected_customer = db.session.get(Customer, selected_customer_id) if selected_customer_id else None
     return render_template(
         "rentals/new.html",
         customers=customers,
         items=items,
+        sale_items=sale_items,
         selected_customer_id=selected_customer_id,
+        selected_customer=selected_customer,
+        customer_sites={str(c.id): c.site_address or "" for c in customers},
+        default_deposit=0,
     )
 
 
@@ -102,20 +130,66 @@ def detail(rental_id):
         {"kind": "payment", "at": payment.paid_at, "obj": payment}
         for payment in rental.payments
     )
+    events.extend(
+        {"kind": "sale_line", "at": line.created_at, "obj": line}
+        for line in rental.sale_lines
+    )
     events.sort(key=lambda item: as_utc(item["at"]) or datetime.min, reverse=True)
     deposits = [payment for payment in rental.payments if payment.kind == Payment.KIND_DEPOSIT_HELD]
+    sale_items = Item.query.filter_by(active=True, can_sell=True).order_by(Item.name).all()
     return render_template(
         "rentals/detail.html",
         rental=rental,
         summary=summary,
         events=events,
         deposits=deposits,
-        deposit_remaining={
-            payment.id: max(Decimal("0.00"), payment.amount - applied_amount(payment.id))
-            for payment in deposits
-        },
+        sale_items=sale_items,
+        deposit_remaining={deposit.id: remaining_amount(deposit.id) for deposit in deposits},
     )
 
+
+@bp.route("/<int:rental_id>/sale-lines", methods=["POST"])
+@roles_required("rental_clerk")
+def add_sale_line_route(rental_id):
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    try:
+        add_rental_sale_line(
+            rental_id=rental.id,
+            item_id=int(request.form["item_id"]),
+            qty=int(request.form.get("qty") or "1"),
+            created_by_id=current_user.id,
+            unit_price=request.form.get("unit_price") or None,
+        )
+        flash("Sale item added.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("rentals.detail", rental_id=rental.id))
+
+
+@bp.route("/sale-lines/<int:line_id>/void", methods=["GET", "POST"])
+@roles_required()
+def void_sale_line_route(line_id):
+    line = db.session.get(RentalSaleLine, line_id) or abort(404)
+    if request.method == "POST":
+        try:
+            void_rental_sale_line(
+                line_id=line.id,
+                reason=request.form.get("reason") or "",
+                created_by_id=current_user.id,
+            )
+            flash("Sale line voided.", "success")
+            return redirect(url_for("rentals.detail", rental_id=line.rental_id))
+        except Exception as e:
+            db.session.rollback()
+            flash(str(e), "danger")
+    return render_template(
+        "rentals/void.html",
+        title="Void sale item",
+        entity="sale item",
+        obj=line,
+        back_url=url_for("rentals.detail", rental_id=line.rental_id),
+    )
 
 @bp.route("/<int:rental_id>/record", methods=["GET", "POST"])
 @roles_required("rental_clerk")
@@ -291,6 +365,19 @@ def refund_deposit_route(deposit_id):
     return redirect(url_for("rentals.detail", rental_id=deposit.rental_id))
 
 
+@bp.route("/<int:rental_id>/deposits/settle", methods=["POST"])
+@roles_required("rental_clerk")
+def settle_deposits_route(rental_id):
+    rental = db.session.get(Rental, rental_id) or abort(404)
+    try:
+        settle_deposits(rental_id=rental.id, created_by_id=current_user.id)
+        flash("Deposits settled.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("rentals.detail", rental_id=rental.id))
+
+
 @bp.route("/returns/<int:return_id>/void", methods=["GET", "POST"])
 @roles_required()
 def void_return_route(return_id):
@@ -339,3 +426,4 @@ def void_payment_route(payment_id):
         obj=payment,
         back_url=url_for("rentals.detail", rental_id=payment.rental_id),
     )
+

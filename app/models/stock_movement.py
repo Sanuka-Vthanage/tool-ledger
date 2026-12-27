@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 
 from app.extensions import db
 
@@ -7,6 +7,7 @@ class StockMovement(db.Model):
     __tablename__ = "stock_movements"
 
     REASON_PURCHASE = "purchase"
+    REASON_OPENING_STOCK = "opening_stock"
     REASON_SALE = "sale"
     REASON_RENT_OUT = "rent_out"
     REASON_RENT_RETURN = "rent_return"
@@ -14,6 +15,7 @@ class StockMovement(db.Model):
     REASON_DAMAGE_VOID = "damage_void"
     REASON_ADJUSTMENT = "adjustment"
     REASON_DAMAGE = "damage"
+    REASON_SALE_VOID = "sale_void"
 
     DEPT_SALES = "sales"
     DEPT_RENTAL = "rental"

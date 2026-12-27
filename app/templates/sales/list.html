@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% import '_macros.html' as ui %}
 {% block title %}Sales · ToolLedger{% endblock %}
 {% block page_title %}Sales{% endblock %}
@@ -21,7 +21,7 @@
       <tr class="table-row-link" data-sale-row data-href="{{ url_for('sales.detail', sale_id=s.id) }}">
         <td class="row-title">{{ s.invoice_no }}<div class="muted small">Sale #{{ s.id }}</div></td>
         <td>{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '—' }}</td>
-        <td>{{ s.customer.name if s.customer else 'Walk-in' }}</td>
+        <td>{{ s.customer.display_name if s.customer else 'Walk-in' }}</td>
         <td class="money">{{ ui.money(s.total) }}</td>
         <td>{{ ui.status_chip(s.payment_method or 'inactive', (s.payment_method or '—')|capitalize) }}</td>
         <td>{{ ui.status_chip(s.status) }}</td>

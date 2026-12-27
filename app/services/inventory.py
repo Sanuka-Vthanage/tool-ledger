@@ -1,4 +1,6 @@
-﻿
+from decimal import Decimal
+from difflib import SequenceMatcher
+
 from app.extensions import db
 from app.models.item import Item
 from app.models.stock_movement import StockMovement
@@ -6,6 +8,84 @@ from app.models.stock_movement import StockMovement
 
 class StockError(ValueError):
     pass
+
+
+def _next_sku():
+    last = Item.query.order_by(Item.id.desc()).first()
+    next_id = (last.id + 1) if last else 1
+    return f"ITEM-{next_id:04d}"
+
+
+def create_item(
+    *,
+    name,
+    sku=None,
+    description=None,
+    sale_price=Decimal("0.00"),
+    rent_daily_rate=Decimal("0.00"),
+    rent_weekly_rate=None,
+    rent_monthly_rate=None,
+    deposit_amount=Decimal("0.00"),
+    stock_on_hand=0,
+    can_sell=True,
+    can_rent=True,
+    created_by_id,
+):
+    name = (name or "").strip()
+    sku = (sku or "").strip()
+    if not name:
+        raise ValueError("Name is required")
+    if not sku:
+        sku = _next_sku()
+    existing_sku = Item.query.filter(Item.sku.ilike(sku)).first()
+    if existing_sku:
+        raise ValueError(f"SKU already exists: {existing_sku.sku}")
+    warnings = []
+    needle = " ".join("".join(ch if ch.isalnum() else " " for ch in name).lower().split())
+    for existing in Item.query.filter(Item.active.is_(True)).all():
+        existing_name = " ".join(
+            "".join(ch if ch.isalnum() else " " for ch in (existing.name or "")).lower().split()
+        )
+        if not existing_name:
+            continue
+        if needle in existing_name or existing_name in needle:
+            warnings.append(f"Similar item name exists: {existing.name} ({existing.sku})")
+        elif SequenceMatcher(None, needle, existing_name).ratio() >= 0.75:
+            warnings.append(f"Similar item name exists: {existing.name} ({existing.sku})")
+
+    initial_stock = int(stock_on_hand or 0)
+    if initial_stock < 0:
+        raise ValueError("Opening stock cannot be negative")
+
+    item = Item(
+        sku=sku,
+        name=name,
+        description=(description or "").strip() or None,
+        sale_price=Decimal(str(sale_price or "0")),
+        rent_daily_rate=Decimal(str(rent_daily_rate or "0")),
+        rent_weekly_rate=Decimal(str(rent_weekly_rate)) if rent_weekly_rate not in (None, "") else None,
+        rent_monthly_rate=Decimal(str(rent_monthly_rate)) if rent_monthly_rate not in (None, "") else None,
+        deposit_amount=Decimal(str(deposit_amount or "0")),
+        stock_on_hand=0,
+        can_sell=bool(can_sell),
+        can_rent=bool(can_rent),
+        active=True,
+    )
+    db.session.add(item)
+    db.session.flush()
+    if initial_stock > 0:
+        apply_stock_movement(
+            item_id=item.id,
+            quantity_delta=initial_stock,
+            reason=StockMovement.REASON_OPENING_STOCK,
+            department=StockMovement.DEPT_SALES,
+            created_by_id=created_by_id,
+            ref_type="initial_stock",
+            ref_id=item.id,
+            note="Opening stock",
+        )
+    db.session.commit()
+    return item, warnings
 
 
 def apply_stock_movement(

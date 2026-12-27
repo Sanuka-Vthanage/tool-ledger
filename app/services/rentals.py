@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 from math import ceil
 
@@ -8,11 +8,13 @@ from app.models.customer import Customer
 from app.models.item import Item
 from app.models.rental import Rental, RentalItem
 from app.models.rental_events import Payment, RentalReturn, RentalReturnLine
+from app.models.rental_sale_line import RentalSaleLine
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.services.inventory import apply_stock_movement
 from app.services.invoices import create_with_invoice
 from app.services.rental_pricing import RateCard, choose_best_rental_charge, money
+from app.services.deposits import record_deposit as _record_deposit
 
 ZERO = money(Decimal("0.00"))
 
@@ -83,6 +85,14 @@ def _last_charged_at(rental_item):
     return max(times) if times else as_utc(rental_item.rental.rented_out_at)
 
 
+def _active_sale_lines(rental):
+    return [line for line in rental.sale_lines if not line.voided]
+
+
+def sale_lines_total(rental):
+    return money(sum((money(line.line_total) for line in _active_sale_lines(rental)), ZERO))
+
+
 def get_rental_summary(rental, as_of=None):
     rental = _get_rental(rental)
     now = as_utc(as_of) or datetime.now(timezone.utc)
@@ -117,12 +127,13 @@ def get_rental_summary(rental, as_of=None):
             damage_charges += money(line.damage_charge)
 
     for payment in rental.payments:
-        if not payment.voided:
+        if not payment.voided and payment.kind == Payment.KIND_PAYMENT:
             paid += money(payment.amount)
 
     rental_charges = money(rental_charges)
     damage_charges = money(damage_charges)
-    billed = money(rental_charges + damage_charges)
+    sale_charges = sale_lines_total(rental)
+    billed = money(rental_charges + damage_charges + sale_charges)
     paid = money(paid)
     balance = money(billed - paid)
     credit = money(max(ZERO, -balance))
@@ -143,6 +154,7 @@ def get_rental_summary(rental, as_of=None):
     return {
         "billed": billed,
         "rental_charges": rental_charges,
+        "sale_charges": sale_charges,
         "damage_charges": damage_charges,
         "paid": paid,
         "balance": balance,
@@ -180,7 +192,11 @@ def get_overdue_rentals(now=None):
 def _sync_rental(rental, as_of=None):
     summary = get_rental_summary(rental, as_of)
     active_returns = _active_returns(rental)
-    active_payments = [payment for payment in rental.payments if not payment.voided]
+    active_payments = [
+        payment
+        for payment in rental.payments
+        if not payment.voided and payment.kind == Payment.KIND_PAYMENT
+    ]
 
     rental.status = summary["status"]
     rental.rental_subtotal = summary["rental_charges"]
@@ -198,7 +214,74 @@ def _sync_rental(rental, as_of=None):
     return summary
 
 
-def create_rental(*, customer_id, items, rented_out_at, due_at, created_by_id, note=None):
+def _add_sale_line_in_tx(rental, *, item_id, qty, created_by_id, unit_price=None):
+    item = db.session.get(Item, int(item_id))
+    if item is None:
+        raise ValueError("item not found")
+    if not item.can_sell:
+        raise ValueError(f"{item.name} is not for sale")
+    qty = int(qty)
+    if qty <= 0:
+        raise ValueError("quantity must be positive")
+    price = money(item.sale_price if unit_price is None else unit_price)
+    if price < ZERO:
+        raise ValueError("unit price cannot be negative")
+    line = RentalSaleLine(
+        rental_id=rental.id,
+        item_id=item.id,
+        qty=qty,
+        unit_price=price,
+        line_total=money(price * qty),
+        created_by_id=created_by_id,
+    )
+    db.session.add(line)
+    db.session.flush()
+    apply_stock_movement(
+        item_id=item.id,
+        quantity_delta=-qty,
+        reason=StockMovement.REASON_SALE,
+        department=StockMovement.DEPT_SALES,
+        created_by_id=created_by_id,
+        ref_type="rental_sale_line",
+        ref_id=line.id,
+        note=f"Rental #{rental.id} sale line",
+    )
+    return line
+
+
+def add_rental_sale_line(*, rental_id, item_id, qty, created_by_id, unit_price=None):
+    rental = _get_rental(rental_id)
+    if rental.status == Rental.STATUS_PAID:
+        raise ValueError("cannot add sale items to a paid rental")
+    try:
+        line = _add_sale_line_in_tx(
+            rental,
+            item_id=item_id,
+            qty=qty,
+            created_by_id=created_by_id,
+            unit_price=unit_price,
+        )
+        _sync_rental(rental)
+        db.session.commit()
+        return line
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def create_rental(
+    *,
+    customer_id,
+    items,
+    rented_out_at,
+    due_at,
+    created_by_id,
+    note=None,
+    site_address=None,
+    deposit_amount=None,
+    deposit_method="cash",
+    sale_lines=None,
+):
     """Create an Active rental with a server-generated invoice number."""
 
     def build(invoice_no):
@@ -210,13 +293,28 @@ def create_rental(*, customer_id, items, rented_out_at, due_at, created_by_id, n
             due_at=due_at,
             created_by_id=created_by_id,
             note=note,
+            site_address=site_address,
+            deposit_amount=deposit_amount,
+            deposit_method=deposit_method,
+            sale_lines=sale_lines,
         )
 
     return create_with_invoice(build, "R")
 
 
 def _create_rental_with_invoice(
-    invoice_no, *, customer_id, items, rented_out_at, due_at, created_by_id, note=None
+    invoice_no,
+    *,
+    customer_id,
+    items,
+    rented_out_at,
+    due_at,
+    created_by_id,
+    note=None,
+    site_address=None,
+    deposit_amount=None,
+    deposit_method="cash",
+    sale_lines=None,
 ):
     """Create an Active rental. Bill totals are derived later from return/payment events."""
     if not items:
@@ -240,6 +338,7 @@ def _create_rental_with_invoice(
         due_at=due_at,
         created_by_id=created_by_id,
         note=note or None,
+        site_address=(site_address or "").strip() or None,
         rental_subtotal=ZERO,
         damage_fee=ZERO,
         late_fee=ZERO,
@@ -284,6 +383,29 @@ def _create_rental_with_invoice(
         )
 
     rental.deposit_total = money(deposit_total)
+    db.session.flush()
+
+    for line in sale_lines or []:
+        _add_sale_line_in_tx(
+            rental,
+            item_id=line["item_id"],
+            qty=line["quantity"],
+            created_by_id=created_by_id,
+            unit_price=line.get("unit_price"),
+        )
+
+    if deposit_amount is not None and money(deposit_amount) > ZERO:
+        _record_deposit(
+            rental_id=rental.id,
+            amount=deposit_amount,
+            method=deposit_method or "cash",
+            paid_at=rental.rented_out_at,
+            created_by_id=created_by_id,
+            note="Deposit received on rental creation",
+            commit=False,
+        )
+
+    _sync_rental(rental)
     db.session.commit()
     return rental
 
@@ -421,6 +543,9 @@ def _record_return(rental, lines, returned_at, *, created_by_id, note=None, comm
     _sync_rental(rental, returned_at)
     if commit:
         db.session.commit()
+        from app.services.deposits import settle_deposits
+
+        settle_deposits(rental_id=rental.id, created_by_id=created_by_id, as_of=returned_at)
     return event
 
 
@@ -436,23 +561,49 @@ def _record_payment(
     if amount > summary["balance"]:
         raise ValueError(f"payment exceeds balance of {summary['balance']}")
 
-    payment = Payment(
-        rental=rental,
-        sale_id=sale_id,
-        amount=amount,
-        method=method or "cash",
-        department=StockMovement.DEPT_SALES if sale_id else StockMovement.DEPT_RENTAL,
-        kind=Payment.KIND_PAYMENT,
-        paid_at=as_utc(paid_at) or datetime.now(timezone.utc),
-        note=note or None,
-        created_by_id=created_by_id,
+    paid_at = as_utc(paid_at) or datetime.now(timezone.utc)
+    sales_paid = sum(
+        (money(p.amount) for p in rental.payments if not p.voided and p.kind == Payment.KIND_PAYMENT and p.department == StockMovement.DEPT_SALES),
+        ZERO,
     )
-    db.session.add(payment)
+    sales_outstanding = money(max(ZERO, summary["sale_charges"] - sales_paid))
+    sales_alloc = money(min(amount, sales_outstanding))
+    rental_alloc = money(amount - sales_alloc)
+
+    allocations = []
+    if sales_alloc > ZERO:
+        allocations.append((StockMovement.DEPT_SALES, sales_alloc))
+    if rental_alloc > ZERO:
+        allocations.append((StockMovement.DEPT_RENTAL, rental_alloc))
+    if not allocations:
+        allocations.append((StockMovement.DEPT_SALES if sale_id else StockMovement.DEPT_RENTAL, amount))
+
+    payments = []
+    for department, part in allocations:
+        payments.append(
+            Payment(
+                rental=rental,
+                sale_id=sale_id if department == StockMovement.DEPT_SALES else None,
+                amount=part,
+                method=method or "cash",
+                department=department,
+                kind=Payment.KIND_PAYMENT,
+                paid_at=paid_at,
+                note=note or None,
+                created_by_id=created_by_id,
+            )
+        )
+    for payment in payments:
+        db.session.add(payment)
     db.session.flush()
-    _sync_rental(rental, payment.paid_at)
+    group_id = payments[0].id
+    for payment in payments:
+        payment.allocation_group_id = group_id
+    db.session.flush()
+    _sync_rental(rental, paid_at)
     if commit:
         db.session.commit()
-    return payment
+    return payments[0]
 
 
 def record_return(rental, lines, returned_at, *, created_by_id, note=None):
@@ -523,6 +674,9 @@ def record_activity(
             )
 
         db.session.commit()
+        from app.services.deposits import settle_deposits
+
+        settle_deposits(rental_id=rental.id, created_by_id=created_by_id)
         return {"return": return_event, "payment": payment}
     except Exception:
         db.session.rollback()
@@ -614,17 +768,36 @@ def void_payment(payment_id, *, reason, created_by_id):
     if payment.voided:
         raise ValueError("payment is already voided")
 
-    payment.voided = True
-    payment.void_reason = reason
+    group_id = payment.allocation_group_id or payment.id
+    rows = [
+        row
+        for row in Payment.query.filter_by(allocation_group_id=group_id).all()
+    ]
+    if payment not in rows:
+        rows.append(payment)
+    total = ZERO
+    for row in rows:
+        row.voided = True
+        row.void_reason = reason
+        total = money(total + money(row.amount))
     _audit(
         "void_payment",
         "payment",
-        payment.id,
+        group_id,
         reason,
         created_by_id,
-        details=f"rental={payment.rental_id}, amount={payment.amount}",
+        details=f"rental={payment.rental_id}, amount={total}",
     )
     if payment.rental_id:
         _sync_rental(payment.rental)
     db.session.commit()
     return payment
+
+
+
+
+
+
+
+
+

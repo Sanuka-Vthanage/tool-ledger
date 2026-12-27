@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% import '_macros.html' as ui %}
 {% block title %}New sale · ToolLedger{% endblock %}
 {% block page_title %}New sale{% endblock %}
@@ -12,7 +12,7 @@
       <div class="d-flex gap-2 align-items-start">
         <select name="customer_id" id="customerSelect" class="form-select" data-placeholder="Search customers">
           <option value="">Walk-in</option>
-          {% for c in customers %}<option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}
+          {% for c in customers %}<option value="{{ c.id }}" {% if selected_customer_id == c.id %}selected{% endif %}>{{ c.display_name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>{% endfor %}
         </select>
         <button type="button" class="btn btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#newCustomerModal">+ New customer</button>
       </div>
@@ -40,22 +40,30 @@
   <div class="mt-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
       <h2 class="panel-title mb-0">Items</h2>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-add-row>{{ ui.icon('plus', 16) }} Add item</button>
+      <div class="d-flex gap-2">
+        {% if current_user.role in ['storekeeper', 'owner'] %}
+        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#newItemModal">{{ ui.icon('plus', 16) }} New item</button>
+        {% endif %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-add-row title="Add item row" aria-label="Add item row">{{ ui.icon('plus', 16) }}</button>
+      </div>
     </div>
     <div class="table-responsive">
-      <table class="table align-middle">
-        <thead><tr><th>Item</th><th style="width: 120px">Qty</th><th style="width: 56px"></th></tr></thead>
+      <table class="table align-middle" data-line-items>
+        <thead><tr><th>Item</th><th style="width: 120px">Qty</th><th style="width: 96px" class="text-end">Actions</th></tr></thead>
         <tbody>
           <tr>
             <td>
               <label class="visually-hidden" for="saleItem1">Item</label>
               <select id="saleItem1" name="item_id" class="form-select">
                 <option value="">Select an item</option>
-                {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
+                {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}" data-stock="{{ item.stock_on_hand }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
               </select>
             </td>
             <td><label class="visually-hidden" for="saleQty1">Quantity</label><input id="saleQty1" name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
-            <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
+            <td class="text-end">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-insert-row="#saleRowTemplate" title="Add item row below" aria-label="Add item row below">{{ ui.icon('plus', 16) }}</button>
+              <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row title="Remove item row" aria-label="Remove item row">{{ ui.icon('trash', 16) }}</button>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -70,6 +78,9 @@
 </form>
 
 {{ ui.new_customer_modal('#customerSelect', url_for('customers.create_customer_json')) }}
+{% if current_user.role in ['storekeeper', 'owner'] %}
+{{ ui.new_item_modal(url_for('inventory.create_item_json')) }}
+{% endif %}
 
 <template id="saleRowTemplate">
   <tr>
@@ -77,11 +88,14 @@
       <label class="visually-hidden">Item</label>
       <select name="item_id" class="form-select">
         <option value="">Select an item</option>
-        {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
+        {% for item in items %}<option value="{{ item.id }}" data-price="{{ item.sale_price }}" data-stock="{{ item.stock_on_hand }}">{{ item.name }} · {{ item.sku }} · {{ item.stock_on_hand }} in stock · {{ ui.money(item.sale_price) }}</option>{% endfor %}
       </select>
     </td>
     <td><label class="visually-hidden">Quantity</label><input name="quantity" type="number" min="1" class="form-control" placeholder="0" value="1"></td>
-    <td><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row aria-label="Remove item row">{{ ui.icon('edit', 16) }}</button></td>
+    <td class="text-end">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-insert-row="#saleRowTemplate" title="Add item row below" aria-label="Add item row below">{{ ui.icon('plus', 16) }}</button>
+      <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row title="Remove item row" aria-label="Remove item row">{{ ui.icon('trash', 16) }}</button>
+    </td>
   </tr>
 </template>
 {% endblock %}
@@ -89,5 +103,6 @@
 <script>
 window.uiInitCustomerSearch('#customerSelect');
 window.uiInitLineItems({ root: '#saleForm', templateId: 'saleRowTemplate', priceKey: 'data-price' });
+window.uiInitSaleFormRows();
 </script>
 {% endblock %}

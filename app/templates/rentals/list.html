@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% import '_macros.html' as ui %}
 {% block title %}Rentals · ToolLedger{% endblock %}
 {% block page_title %}Rentals{% endblock %}
@@ -29,7 +29,7 @@
       {% set summary = summaries[r.id] %}
       <tr class="table-row-link" data-rental-row data-href="{{ url_for('rentals.detail', rental_id=r.id) }}">
         <td class="row-title">{{ r.invoice_no }}<div class="muted small">Rental #{{ r.id }}</div></td>
-        <td>{{ r.customer.name }}</td>
+        <td>{{ r.customer.display_name }}</td>
         <td>{{ r.rented_out_at.strftime('%Y-%m-%d') if r.rented_out_at else '—' }}</td>
         <td>{{ r.due_at.strftime('%Y-%m-%d') if r.due_at else '—' }}</td>
         <td>

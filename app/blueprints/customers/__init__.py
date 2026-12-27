@@ -15,6 +15,35 @@ from app.services.customers import (
 bp = Blueprint("customers", __name__)
 
 
+def _form_data(form):
+    return {
+        "title": form.get("title"),
+        "name": form.get("name"),
+        "id_number": form.get("id_number"),
+        "address": form.get("address"),
+        "phone": form.get("phone"),
+        "whatsapp": form.get("whatsapp"),
+        "company_name": form.get("company_name"),
+        "company_address": form.get("company_address"),
+        "site_address": form.get("site_address"),
+        "notes": form.get("notes"),
+        "whatsapp_same_as_phone": form.get("whatsapp_same_as_phone") == "1",
+        "site_same_as_customer_address": form.get("site_same_as_customer_address") == "1",
+    }
+
+
+def _flash_warnings(warnings):
+    for warning in warnings.get("duplicate", []):
+        flash(
+            f"Possible duplicate: matches existing customer {warning['display_name']} "
+            f"({', '.join(warning['reasons'])}) :: {warning['url']}",
+            "warning",
+        )
+    for key in ("phone", "whatsapp"):
+        if warnings.get(key):
+            flash(warnings[key], "warning")
+
+
 @bp.route("/")
 @roles_required("cashier", "rental_clerk", "storekeeper")
 def list_customers():
@@ -25,19 +54,25 @@ def list_customers():
 @bp.route("/new", methods=["GET", "POST"])
 @roles_required("cashier", "rental_clerk")
 def new_customer():
+    errors = {}
+    form = {}
     if request.method == "POST":
+        form = request.form
         try:
-            customer = create_customer(
-                name=request.form.get("name"),
-                phone=request.form.get("phone"),
-                id_number=request.form.get("id_number"),
-                notes=request.form.get("notes"),
-            )
+            customer, warnings = create_customer(**_form_data(request.form))
+            _flash_warnings(warnings)
             flash(f"Customer #{customer.id} created.", "success")
             return redirect(url_for("customers.list_customers"))
         except CustomerValidationError as e:
-            flash(e.errors.get("name", "Invalid customer details."), "danger")
-    return render_template("customers/form.html", customer=None)
+            errors = e.errors
+            flash(next(iter(e.errors.values())), "danger")
+    return render_template(
+        "customers/form.html",
+        customer=None,
+        titles=Customer.TITLES,
+        errors=errors,
+        form=form,
+    )
 
 
 @bp.route("/api/new", methods=["POST"])
@@ -45,11 +80,14 @@ def new_customer():
 def create_customer_json():
     payload = request.get_json(silent=True) or {}
     try:
-        customer = create_customer(
+        customer, warnings = create_customer(
+            title=payload.get("title"),
             name=payload.get("name"),
             phone=payload.get("phone"),
             id_number=payload.get("id_number"),
             notes=payload.get("notes"),
+            whatsapp_same_as_phone=False,
+            site_same_as_customer_address=False,
         )
     except CustomerValidationError as e:
         return jsonify({"errors": e.errors}), 400
@@ -57,9 +95,12 @@ def create_customer_json():
         jsonify(
             {
                 "id": customer.id,
+                "display_name": customer.display_name,
                 "name": customer.name,
+                "title": customer.title,
                 "phone": customer.phone,
                 "id_number": customer.id_number,
+                "warnings": warnings,
             }
         ),
         201,
@@ -81,19 +122,24 @@ def profile(customer_id):
 @roles_required("cashier", "rental_clerk")
 def edit_customer(customer_id):
     customer = db.session.get(Customer, customer_id) or abort(404)
+    errors = {}
+    form = {}
     if request.method == "POST":
+        form = request.form
         try:
-            update_customer(
-                customer_id,
-                name=request.form.get("name"),
-                phone=request.form.get("phone"),
-                id_number=request.form.get("id_number"),
-                notes=request.form.get("notes"),
-            )
+            _, warnings = update_customer(customer_id, **_form_data(request.form))
+            _flash_warnings(warnings)
             flash("Customer updated.", "success")
             return redirect(url_for("customers.list_customers"))
         except CustomerValidationError as e:
-            flash(e.errors.get("name", "Invalid customer details."), "danger")
+            errors = e.errors
+            flash(next(iter(e.errors.values())), "danger")
         except ValueError as e:
             flash(str(e), "danger")
-    return render_template("customers/form.html", customer=customer)
+    return render_template(
+        "customers/form.html",
+        customer=customer,
+        titles=Customer.TITLES,
+        errors=errors,
+        form=form,
+    )

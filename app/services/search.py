@@ -1,6 +1,10 @@
 from app.models.rental import Rental
 from app.models.sale import Sale
-from app.services.customers import normalize_id_number
+from app.services.customers import normalize_id_number, normalize_phone
+
+
+def _digits(value):
+    return "".join(ch for ch in (value or "") if ch.isdigit() or ch == "+")
 
 
 def search_sales(q, *, limit=200):
@@ -35,7 +39,21 @@ def _matches(q, *, invoice_no, customer):
         return True
     if customer is None:
         return False
-    if needle in (customer.name or "").casefold():
+    haystacks = [
+        (customer.display_name or "").casefold(),
+        (customer.name or "").casefold(),
+        (customer.company_name or "").casefold(),
+        (customer.address or "").casefold(),
+        (customer.company_address or "").casefold(),
+        (customer.site_address or "").casefold(),
+        (customer.whatsapp or "").casefold(),
+    ]
+    if any(needle in value for value in haystacks):
         return True
     normalized = normalize_id_number(needle)
-    return bool(normalized) and normalized in normalize_id_number(customer.id_number)
+    if normalized and normalized in normalize_id_number(customer.id_number):
+        return True
+    normalized_phone = _digits(normalize_phone(needle))
+    return bool(normalized_phone) and (
+        normalized_phone in _digits(customer.phone) or normalized_phone in _digits(customer.whatsapp)
+    )

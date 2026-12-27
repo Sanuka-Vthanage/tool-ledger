@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% import '_macros.html' as ui %}
 {% block title %}Sale #{{ sale.id }} · ToolLedger{% endblock %}
 {% block page_title %}Sale #{{ sale.id }}{% endblock %}
@@ -10,7 +10,7 @@
 <div class="summary-strip">
   <div class="summary-item">
     <div class="summary-label">Customer</div>
-    <div class="summary-value">{{ sale.customer.name if sale.customer else 'Walk-in' }}</div>
+    <div class="summary-value">{{ sale.customer.display_name if sale.customer else 'Walk-in' }}</div>
   </div>
   <div class="summary-item">
     <div class="summary-label">Payment method</div>

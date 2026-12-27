@@ -17,7 +17,7 @@ def get_deposit(deposit_id):
     return deposit
 
 
-def record_deposit(*, rental_id, amount, method="cash", paid_at=None, created_by_id, note=None):
+def record_deposit(*, rental_id, amount, method="cash", paid_at=None, created_by_id, note=None, commit=True):
     rental = db.session.get(Rental, int(rental_id))
     if rental is None:
         raise ValueError("rental not found")
@@ -36,7 +36,10 @@ def record_deposit(*, rental_id, amount, method="cash", paid_at=None, created_by
         created_by_id=created_by_id,
     )
     db.session.add(deposit)
-    db.session.commit()
+    if commit:
+        db.session.commit()
+    else:
+        db.session.flush()
     return deposit
 
 
@@ -49,12 +52,26 @@ def applied_amount(deposit_id):
     return applied
 
 
+def refunded_amount(deposit_id):
+    deposit = get_deposit(deposit_id)
+    refunded = ZERO
+    for payment in Payment.query.filter_by(source_payment_id=deposit.id, kind=Payment.KIND_DEPOSIT_REFUND).all():
+        if not payment.voided:
+            refunded = money(refunded - money(payment.amount))
+    return refunded
+
+
+def remaining_amount(deposit_id):
+    deposit = get_deposit(deposit_id)
+    return money(money(deposit.amount) - applied_amount(deposit.id) - refunded_amount(deposit.id))
+
+
 def apply_deposit(*, deposit_id, amount, applied_at=None, created_by_id, note=None):
     deposit = get_deposit(deposit_id)
     amount = money(amount)
     if amount <= ZERO:
         raise ValueError("applied amount must be positive")
-    remaining = money(money(deposit.amount) - applied_amount(deposit.id))
+    remaining = remaining_amount(deposit.id)
     if amount > remaining:
         raise ValueError(f"applied amount exceeds remaining deposit of {remaining}")
 
@@ -76,8 +93,8 @@ def apply_deposit(*, deposit_id, amount, applied_at=None, created_by_id, note=No
 
 def refund_deposit(*, deposit_id, reason, created_by_id, refunded_at=None):
     deposit = get_deposit(deposit_id)
-    remaining = applied_amount(deposit.id)
-    if remaining > ZERO:
+    remaining = remaining_amount(deposit.id)
+    if remaining <= ZERO:
         raise ValueError("applied deposits cannot be refunded")
     reason = (reason or "").strip()
     if not reason:
@@ -85,7 +102,7 @@ def refund_deposit(*, deposit_id, reason, created_by_id, refunded_at=None):
 
     refund = Payment(
         rental_id=deposit.rental_id,
-        amount=-money(deposit.amount),
+        amount=-money(remaining),
         method=deposit.method,
         department="rental",
         kind=Payment.KIND_DEPOSIT_REFUND,
@@ -97,3 +114,46 @@ def refund_deposit(*, deposit_id, reason, created_by_id, refunded_at=None):
     db.session.add(refund)
     db.session.commit()
     return refund
+
+
+def settle_deposits(*, rental_id, created_by_id, as_of=None):
+    from app.services.rentals import get_rental_summary
+
+    rental = db.session.get(Rental, int(rental_id))
+    if rental is None:
+        raise ValueError("rental not found")
+    created = []
+    deposits = [
+        payment
+        for payment in Payment.query.filter_by(
+            rental_id=rental.id, kind=Payment.KIND_DEPOSIT_HELD
+        ).order_by(Payment.id).all()
+        if not payment.voided
+    ]
+    for deposit in deposits:
+        remaining = remaining_amount(deposit.id)
+        if remaining <= ZERO:
+            continue
+        summary = get_rental_summary(rental, as_of)
+        apply_amount = money(min(remaining, max(ZERO, summary["balance"])))
+        if apply_amount > ZERO:
+            created.append(
+                apply_deposit(
+                    deposit_id=deposit.id,
+                    amount=apply_amount,
+                    applied_at=as_of,
+                    created_by_id=created_by_id,
+                    note="Deposit applied to final bill",
+                )
+            )
+        summary = get_rental_summary(rental, as_of)
+        if summary["items_out"] == 0 and remaining_amount(deposit.id) > ZERO:
+            created.append(
+                refund_deposit(
+                    deposit_id=deposit.id,
+                    reason="Excess deposit refunded on final settlement",
+                    created_by_id=created_by_id,
+                    refunded_at=as_of,
+                )
+            )
+    return created

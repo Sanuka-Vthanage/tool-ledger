@@ -61,9 +61,11 @@ class Payment(db.Model):
     voided = db.Column(db.Boolean, nullable=False, default=False)
     void_reason = db.Column(db.Text, nullable=True)
     source_payment_id = db.Column(db.Integer, db.ForeignKey("payments.id"), nullable=True, index=True)
+    allocation_group_id = db.Column(db.Integer, db.ForeignKey("payments.id"), nullable=True, index=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
     rental = db.relationship("Rental", back_populates="payments")
     sale = db.relationship("Sale", back_populates="payments")
     created_by = db.relationship("User")
-    source_payment = db.relationship("Payment", remote_side=[id])
+    source_payment = db.relationship("Payment", remote_side=[id], foreign_keys=[source_payment_id])
+    allocation_group = db.relationship("Payment", remote_side=[id], foreign_keys=[allocation_group_id])

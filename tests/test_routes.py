@@ -341,7 +341,7 @@ def test_customer_json_endpoint_creates_and_validates(client, app):
         from app.models.customer import Customer as CustomerModel
 
         created = CustomerModel.query.filter_by(name="New Customer").one()
-        assert created.phone == "555-2222"
+        assert created.phone == "5552222"
         assert created.id_number == "ID-222"
 
     response = client.post("/customers/api/new", json={"name": "  "})
@@ -582,3 +582,107 @@ def test_deposit_routes_record_apply_and_refund(client, app):
             payment.kind == Payment.KIND_PAYMENT and payment.source_payment_id == deposit_id
             for payment in Payment.query.all()
         )
+
+
+
+def test_new_rental_form_has_new_item_modal_deposit_and_sale_items(client, app):
+    login(client)
+    response = client.get("/rentals/new")
+    assert response.status_code == 200
+    body = response.data
+    assert b"New item" in body
+    assert b'id="newItemModal"' in body
+    assert b"Deposit received" in body
+    assert b"Sale items" in body
+    assert b'data-remove-row' in body
+    assert b'data-insert-row' in body
+    assert b'Add item</button>' not in body
+
+
+def test_inventory_api_new_creates_item_and_respects_roles(client, app):
+    login(client, username="clerk", password="clerkpass")
+    response = client.post("/inventory/api/new", json={"name": "Unauthorized Item"})
+    assert response.status_code in (302, 403)
+    client.get("/logout")
+
+    login(client, username="storekeeper", password="storekeeperpass")
+    response = client.post(
+        "/inventory/api/new",
+        json={
+            "name": "Inline Widget",
+            "sale_price": "12.50",
+            "rent_daily_rate": "3.00",
+            "deposit_amount": "5.00",
+            "stock_on_hand": 3,
+            "can_sell": True,
+            "can_rent": True,
+        },
+    )
+    assert response.status_code == 201
+    data = response.get_json()
+    assert data["name"] == "Inline Widget"
+    assert data["stock_on_hand"] == 3
+    assert data["sku"].startswith("ITEM-")
+    with app.app_context():
+        from app.models.stock_movement import StockMovement
+
+        assert StockMovement.query.filter_by(
+            item_id=data["id"], reason=StockMovement.REASON_OPENING_STOCK
+        ).one().quantity_delta == 3
+
+
+def test_rental_sale_line_routes_and_customer_debt(client, app):
+    login(client)
+    with app.app_context():
+        from app.models.rental_sale_line import RentalSaleLine
+        from app.services.customers import get_customer_profile
+
+        item_id = app.config["TEST_ITEM_ID"]
+        rental_id = app.config["TEST_RENTAL_ID"]
+        customer_id = app.config["TEST_CUSTOMER_ID"]
+        before = get_customer_profile(customer_id, show_financials=True)["outstanding_balance"]
+
+    response = client.post(
+        f"/rentals/{rental_id}/sale-lines",
+        data={"item_id": item_id, "qty": 2, "unit_price": "50.00"},
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        line = RentalSaleLine.query.filter_by(rental_id=rental_id).one()
+        line_id = line.id
+        assert line.line_total == Decimal("100.00")
+        after = get_customer_profile(customer_id, show_financials=True)["outstanding_balance"]
+        assert after == before + Decimal("100.00")
+        detail = client.get(f"/rentals/{rental_id}").data
+        assert b"Sale item #" in detail
+        assert b"Void sale item" in detail
+
+    response = client.post(
+        f"/rentals/sale-lines/{line_id}/void",
+        data={"reason": "Mistake"},
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(RentalSaleLine, line_id).voided is True
+        assert get_customer_profile(customer_id, show_financials=True)["outstanding_balance"] == before
+
+
+def test_customer_form_and_profile_roles(client, app):
+    with app.app_context():
+        customer_id = app.config["TEST_CUSTOMER_ID"]
+    login(client, username="storekeeper", password="storekeeperpass")
+    response = client.get("/customers/")
+    assert response.status_code == 200
+    assert b"ID-100" not in response.data
+    assert b"555-0100" not in response.data
+    response = client.get(f"/customers/{customer_id}")
+    assert response.status_code in (302, 403)
+    client.get("/logout")
+
+    login(client)
+    response = client.get(f"/customers/{customer_id}/edit")
+    assert response.status_code == 200
+    assert b'name="title"' in response.data
+    assert b'name="whatsapp"' in response.data
+    assert b'name="company_name"' in response.data
+    assert b'name="site_address"' in response.data
