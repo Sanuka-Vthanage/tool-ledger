@@ -1,6 +1,6 @@
 # Shortcuts for local development. Recipes must work in both sh and cmd.exe (make on Windows).
 .DEFAULT_GOAL := help
-.PHONY: help dev env install up down logs migrate seed test e2e lint check prod prod-down
+.PHONY: help dev env install up down logs migrate admin seed test e2e lint check prod prod-down
 
 ifeq ($(OS),Windows_NT)
 PYTHON := python
@@ -19,6 +19,7 @@ help:
 	@echo make down      - stop the database and keep its data
 	@echo make logs      - follow the database log
 	@echo make migrate   - apply database migrations
+	@echo make admin     - create the local admin account, or reset its password
 	@echo make seed      - fill an empty database with mock data
 	@echo make test      - backend and frontend tests
 	@echo make e2e       - migration tests and browser tests on a throwaway database
@@ -56,6 +57,9 @@ logs:
 
 migrate: install up
 	$(BACKEND) -m flask --app wsgi:app db upgrade
+
+admin: migrate
+	$(BACKEND) dev_admin.py
 
 seed: migrate
 	$(BACKEND) seed.py

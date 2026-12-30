@@ -25,9 +25,10 @@ from app.services.invoices import COLOMBO  # noqa: E402
 from app.services.rentals import create_rental, record_activity, void_payment  # noqa: E402
 from app.services.sales import create_sale, get_sale_balance, record_sale_payment  # noqa: E402
 from app.services.users import create_user  # noqa: E402
+from dev_admin import PASSWORD as ADMIN_PASSWORD  # noqa: E402
+from dev_admin import ensure_admin, is_local  # noqa: E402
 
 PASSWORD = "demo-pass-1"  # Only ever used on a database on this PC; see check().
-ADMIN = "demo-admin"
 STAFF = [
     ("demo-cashier", "Dilani Fernando", "cashier"),
     ("demo-rentals", "Kasun Silva", "rental_clerk"),
@@ -121,12 +122,12 @@ def move_app_clock():
 
 def check(app):
     """Refuses anything but an empty database on this PC, so it can never mix with real records."""
-    if app.config["PRODUCTION"] or db.engine.url.host not in ("localhost", "127.0.0.1"):
+    if not is_local(app):
         return "Mock data is only for the development database on this PC."
     if any(db.session.query(model.id).first() for model in (Customer, Item, Sale, Rental)):
         return "The database already has records, so nothing was added."
-    if User.query.filter(User.username.in_([ADMIN, *(name for name, _, _ in STAFF)])).first():
-        return "The demo accounts already exist, so nothing was added."
+    if User.query.filter(User.username.in_([name for name, _, _ in STAFF])).first():
+        return "The demo staff accounts already exist, so nothing was added."
     return None
 
 
@@ -139,14 +140,10 @@ def seed():
         at = datetime.combine(today - timedelta(days=days_ago), time(hour, minute), COLOMBO).astimezone(timezone.utc)
         return min(at, real_now - timedelta(minutes=5))
 
-    first_owner = User.query.filter_by(role=User.ROLE_OWNER, active=True).order_by(User.id).first()
+    owner = ensure_admin().id
     move_app_clock()
 
     Clock.current = moment(60, 8)
-    owner = create_user(
-        username=ADMIN, full_name="Demo Admin", role=User.ROLE_OWNER, password=PASSWORD,
-        created_by_id=first_owner.id if first_owner else None,
-    ).id
     staff = {role: create_user(username=u, full_name=n, role=role, password=PASSWORD, created_by_id=owner).id for u, n, role in STAFF}
     cashier, clerk, keeper = staff["cashier"], staff["rental_clerk"], staff["storekeeper"]
     items = {}
@@ -258,4 +255,5 @@ if __name__ == "__main__":
             sys.exit(problem)
         seed()
         print(f"Added {Item.query.count()} items, {Customer.query.count()} customers, {Sale.query.count()} sales and {Rental.query.count()} rentals.")
-        print(f"Demo accounts: {', '.join([ADMIN, *(name for name, _, _ in STAFF)])} (password: {PASSWORD})")
+        print(f"Admin: admin (password: {ADMIN_PASSWORD})")
+        print(f"Demo staff: {', '.join(name for name, _, _ in STAFF)} (password: {PASSWORD})")

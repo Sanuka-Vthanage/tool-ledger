@@ -95,6 +95,16 @@ Press Ctrl+C to stop those processes. The database keeps running until `make dow
 
 After pulling new changes, run `make dev` again: it installs new packages and applies new migrations.
 
+## Create the admin account
+
+```sh
+make admin
+```
+
+This creates an owner account with full access, username `admin` and password `admin@1234`. It works on a new database and on one already in use, and leaves other accounts and all records as they are. If `admin` already exists, its password is reset and it is made an active owner again.
+
+The password is public, so the command refuses to run on a production database.
+
 ## Load mock data
 
 Mock data fills the application with about eight weeks of realistic activity: items, customers, sales, and rentals that are out, overdue, returned and paid.
@@ -106,18 +116,17 @@ Mock data fills the application with about eight weeks of realistic activity: it
    make seed
    ```
 
-3. Reload the page and sign in as `demo-admin`.
+3. Reload the page and sign in as `admin` with the password `admin@1234`.
 
-This also adds one demo account for each role. All of them use the password `demo-pass-1`:
+This also runs the same step as `make admin`, and adds one demo account for each staff role. The staff accounts all use the password `demo-pass-1`:
 
 | Username | Role |
 |---|---|
-| `demo-admin` | Owner (full access) |
 | `demo-cashier` | Cashier |
 | `demo-rentals` | Rental clerk |
 | `demo-stock` | Storekeeper |
 
-`make seed` refuses to run on a production database, on a database that already has records, or when a demo account already exists.
+`make seed` refuses to run on a production database, on a database that already has records, or when a demo staff account already exists. To get only an admin account on such a database, run `make admin`.
 
 To start again, reset the development database. **This permanently deletes everything in it:**
 
@@ -137,6 +146,7 @@ Run these from the project folder, as `make <command>`. `make` on its own lists 
 | Command | What it does |
 |---|---|
 | `make dev` | Sets up what is missing, then runs the whole application with live reload |
+| `make admin` | Creates the local `admin` account, or resets its password |
 | `make seed` | Fills an empty development database with mock data |
 | `make down` | Stops the database and keeps its data |
 
