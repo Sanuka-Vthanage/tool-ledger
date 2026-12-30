@@ -1,3 +1,4 @@
+# Development: only the database runs in Docker. `make dev` runs the backend and frontend directly.
 services:
   db:
     image: postgres:16
@@ -6,30 +7,32 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-toolledger}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolledger}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-toolledger} -d ${POSTGRES_DB:-toolledger}"]
-      interval: 5s
+      interval: 2s
       timeout: 5s
-      retries: 10
+      retries: 30
 
-  web:
-    build: .
-    env_file:
-      - .env
+  # For `make e2e` only: its own database, kept in memory and thrown away.
+  db-test:
+    image: postgres:16
+    profiles: ["test"]
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-toolledger}:${POSTGRES_PASSWORD:-toolledger}@db:5432/${POSTGRES_DB:-toolledger}
-      FLASK_APP: wsgi.py
+      POSTGRES_DB: toolledger_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
     ports:
-      - "5000:5000"
-    volumes:
-      - .:/app
-    depends_on:
-      db:
-        condition: service_healthy
-    command: sh -c "flask db upgrade && flask --app wsgi:app run --host=0.0.0.0 --port=5000"
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d toolledger_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
 
 volumes:
   pgdata:

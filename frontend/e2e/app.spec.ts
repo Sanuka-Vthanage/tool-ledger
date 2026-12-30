@@ -1,0 +1,338 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+
+// One shop's day, in order, on an empty database: each test builds on the records of the ones before it.
+test.describe.configure({ mode: "serial" });
+
+const PASSWORD = "test-pass-123";
+const SHOTS = process.env.SHOTS;
+let page: Page;
+const problems: string[] = [];
+/** Addresses of the records made along the way: their ids are random. */
+const made = { sale: "", rental: "", customer: "", item: "" };
+const address = () => new URL(page.url()).pathname;
+
+async function newPage(browser: Browser): Promise<Page> {
+  const next = await (await browser.newContext()).newPage();
+  next.on("pageerror", (error) => problems.push(`${next.url()}: ${error.message}`));
+  next.on("console", (message) => {
+    if (message.type() === "error" && !/status of 4\d\d/.test(message.text())) problems.push(`${next.url()}: ${message.text()}`);
+  });
+  return next;
+}
+
+async function signIn(on: Page, username: string) {
+  await on.goto("/sign-in");
+  await on.getByLabel("Username").fill(username);
+  await on.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await on.getByRole("button", { name: "Sign in" }).click();
+  await expect(on.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+}
+
+async function choose(picker: Locator, option: RegExp) {
+  await picker.click();
+  await page.getByRole("option", { name: option }).click();
+}
+
+const dialog = () => page.getByRole("dialog");
+/** The figure next to a label in one of the page's lists of amounts. */
+const figure = (section: string, label: string) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: section, exact: true }) }).locator("dl > div").filter({ hasText: label }).locator("dd");
+
+test.beforeAll(async ({ browser }) => {
+  page = await newPage(browser);
+});
+test.afterAll(() => {
+  expect(problems).toEqual([]);
+});
+
+test("the first visit sets up the owner", async () => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Set up ToolLedger" })).toBeVisible();
+  await page.getByLabel("Your name").fill("Olive Owner");
+  await page.getByLabel("Username").fill("olive");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Create owner account" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+});
+
+test("the owner adds staff", async () => {
+  await page.goto("/staff");
+  for (const [name, username, role] of [
+    ["Cass Till", "cass", "cashier"],
+    ["Reza Yard", "reza", "rental_clerk"],
+    ["Sam Store", "sam", "storekeeper"],
+  ] as const) {
+    await page.getByRole("button", { name: "Add staff" }).click();
+    await dialog().getByLabel("Full name").fill(name);
+    await dialog().getByLabel("Role").selectOption(role);
+    await dialog().getByLabel("Username").fill(username);
+    await dialog().getByLabel("First password").fill(PASSWORD);
+    await dialog().getByRole("button", { name: "Add staff" }).click();
+    await expect(dialog()).toBeHidden();
+    await expect(page.getByRole("cell", { name: `${name} ${username}` })).toBeVisible();
+  }
+});
+
+test("items and a customer are added", async () => {
+  await page.goto("/inventory");
+  const add = async (values: Record<string, string>, off?: string) => {
+    await page.getByRole("button", { name: "Add item" }).first().click();
+    // Item and stock, then selling, then renting. Each field is filled in on the step that shows it.
+    for (const step of [["Name", "SKU", "Opening stock"], ["Sale price"], ["Daily rate", "Weekly rate", "Suggested deposit"]]) {
+      if (step[0] !== "Name") await dialog().getByRole("button", { name: "Next" }).click();
+      if (step[0] === "Daily rate" && off) await dialog().getByLabel(off).click();
+      for (const label of step) if (values[label]) await dialog().getByLabel(label).fill(values[label]);
+    }
+    await dialog().getByRole("button", { name: "Add item" }).click();
+    await expect(dialog()).toBeHidden();
+  };
+  await add({ Name: "Rotary hammer", SKU: "RH-1", "Sale price": "45000", "Daily rate": "1500", "Weekly rate": "8000", "Suggested deposit": "5000", "Opening stock": "4" });
+  await add({ Name: "Cutting disc", SKU: "CD-9", "Sale price": "350.50", "Opening stock": "20" }, "Can be rented");
+  await expect(page.getByRole("link", { name: "Cutting disc" })).toBeVisible();
+
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Add customer" }).first().click();
+  await dialog().getByRole("button", { name: "Add customer" }).click();
+  await expect(dialog().getByText("Enter a name, a company name or a phone number.")).toBeVisible();
+  await dialog().getByLabel("Name", { exact: true }).fill("Nimal Perera");
+  await dialog().getByLabel("Phone", { exact: true }).fill("077 123 4567");
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await dialog().getByLabel("Company name").fill("");
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await dialog().getByLabel("Site address").fill("Site 4, Galle Road");
+  await dialog().getByRole("button", { name: "Add customer" }).click();
+  await expect(page.getByRole("link", { name: /Nimal Perera/ }).first()).toBeVisible();
+});
+
+test("a credit sale is made and paid in two parts, one of which is voided", async () => {
+  await page.goto("/sales/new");
+  await choose(page.getByRole("combobox", { name: /^Item 1/ }), /Cutting disc/);
+  await page.getByLabel("Item 1: quantity").fill("21");
+  await expect(page.getByText("Only 20 in stock.")).toBeVisible();
+  await page.getByLabel("Item 1: quantity").fill("4");
+  await page.getByLabel("Discount").fill("2");
+  await page.getByLabel("Payment", { exact: true }).selectOption("credit");
+  await page.getByRole("button", { name: "Save sale" }).click();
+  await expect(page.getByText("Choose a customer for a credit sale.")).toBeVisible();
+  await choose(page.getByLabel("Customer", { exact: true }), /Nimal Perera/);
+  await page.getByRole("button", { name: "Save sale" }).click();
+  await expect(page).toHaveURL(/\/sales\/[A-Za-z0-9]{16}$/);
+  made.sale = address();
+  await expect(figure("Totals", "Owed")).toHaveText("Rs. 1,400.00");
+
+  const pay = async (amount: string) => {
+    await page.getByRole("button", { name: "Take payment" }).click();
+    await dialog().getByLabel("Amount").fill(amount);
+    await dialog().getByRole("button", { name: "Take payment" }).click();
+  };
+  await pay("1400.01");
+  await expect(dialog().getByText("Enter Rs. 1,400.00 or less.")).toBeVisible();
+  await dialog().getByLabel("Amount").fill("400");
+  await dialog().getByRole("button", { name: "Take payment" }).click();
+  await expect(figure("Totals", "Owed")).toHaveText("Rs. 1,000.00");
+  await pay("1000");
+  await expect(figure("Totals", "Owed")).toHaveText("Rs. 0.00");
+  await expect(page.getByRole("button", { name: "Take payment" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Void payment of Rs. 400.00" }).click();
+  await dialog().getByRole("button", { name: "Void payment" }).click();
+  await expect(dialog().getByText("Enter a reason.")).toBeVisible();
+  await dialog().getByLabel("Reason").fill("Typed twice");
+  await dialog().getByRole("button", { name: "Void payment" }).click();
+  await expect(figure("Totals", "Owed")).toHaveText("Rs. 400.00");
+});
+
+test("a rental goes out with goods and a deposit", async () => {
+  const next = () => page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.goto("/rentals/new");
+  await next();
+  await expect(page.getByText("Choose a customer.")).toBeVisible();
+  await choose(page.getByLabel("Customer", { exact: true }), /Nimal Perera/);
+  await expect(page.getByLabel("Site address")).toHaveValue("Site 4, Galle Road");
+  await page.getByLabel("Goes out").fill("2026-01-05T09:00");
+  await page.getByLabel("Due back").fill("2026-01-04T09:00");
+  await next();
+  await expect(page.getByText("This must be after the tools go out.")).toBeVisible();
+  await page.getByLabel("Due back").fill("2026-01-08T09:00");
+  await next();
+  await choose(page.getByRole("combobox", { name: /^Tool 1/ }), /Rotary hammer/);
+  await page.getByLabel("Tool 1: quantity").fill("2");
+  await next();
+  await page.getByRole("button", { name: "Add item" }).click();
+  await choose(page.getByRole("combobox", { name: /^Item 1/ }), /Cutting disc/);
+  await page.getByLabel("Item 1: unit price").fill("300");
+  await page.getByRole("button", { name: "Use the suggested Rs. 10,000.00" }).click();
+  await expect(figure("Summary", "Rent per day")).toHaveText("Rs. 3,000.00");
+  await next();
+  await page.getByRole("button", { name: "Start rental" }).click();
+  await expect(page).toHaveURL(/\/rentals\/[A-Za-z0-9]{16}$/);
+  made.rental = address();
+  await expect(page.getByText("8 Jan 2026, 09:00", { exact: true })).toBeVisible();
+  await expect(page.getByText("5 Jan 2026, 09:00").first()).toBeVisible();
+  await expect(figure("Bill", "Owed")).toHaveText("Rs. 300.00");
+  await expect(page.getByText("Still held")).toBeVisible();
+});
+
+test("the dashboard shows it as overdue", async () => {
+  await page.goto("/");
+  const overdue = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overdue" }) });
+  await expect(overdue.getByRole("link", { name: "Nimal Perera", exact: true })).toBeVisible();
+  // Paid 1,000 of the credit sale; the deposit is not income.
+  await expect(page.locator("dl > div").filter({ hasText: "Received today" }).locator("dd").first()).toContainText("Rs. 1,000.00");
+});
+
+test("one tool comes back, then the rest is returned and paid", async () => {
+  await page.goto("/rentals?status=overdue");
+  await page.getByRole("table").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/rentals\/[A-Za-z0-9]{16}$/);
+  made.rental = address();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Return without payment" }).click();
+  await dialog().getByLabel("Quantity").fill("3");
+  await dialog().getByRole("button", { name: "Save return" }).click();
+  await expect(dialog().getByText("Only 2 out.")).toBeVisible();
+  await dialog().getByLabel("Quantity").fill("1");
+  await dialog().getByLabel("Condition").selectOption("damaged");
+  await dialog().getByLabel("Charge").fill("250");
+  await dialog().getByLabel("Came back").fill("2026-01-07T09:00");
+  await dialog().getByRole("button", { name: "Save return" }).click();
+  await expect(dialog()).toBeHidden();
+  // 2 days at 1,500, 250 damage and 300 of goods, all covered by the 10,000 deposit.
+  await expect(figure("Bill", "Billed")).toHaveText("Rs. 3,550.00");
+  await expect(figure("Bill", "Owed")).toHaveText("Rs. 0.00");
+
+  await page.getByRole("button", { name: "Return and pay" }).click();
+  await dialog().getByLabel("Came back").fill("2026-01-08T09:00");
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await expect(dialog().getByLabel("Pay the full balance")).toBeVisible();
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await dialog().getByRole("button", { name: "Save return and payment" }).click();
+  await expect(dialog()).toBeHidden();
+  // The second tool is charged for its full 3 days out, at 1,500 a day.
+  await expect(figure("Bill", "Billed")).toHaveText("Rs. 8,050.00");
+  await expect(figure("Bill", "Owed")).toHaveText("Rs. 0.00");
+  await expect(page.getByText("Deposit given back")).toBeVisible();
+});
+
+test("invoices show the shop, the lines and the balance", async () => {
+  const href = new URL(page.url()).pathname;
+  await page.goto(`${href}/print`);
+  await expect(page.getByText("Test Hardware")).toBeVisible();
+  await expect(page.getByText("12 Main Street, Colombo")).toBeVisible();
+  await expect(page.getByText("Balance due")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.goto(`${made.sale}/print`);
+  await expect(page.getByText("Cutting disc")).toBeVisible();
+});
+
+test("stock changes are listed on the item", async () => {
+  await page.goto("/inventory");
+  await page.getByRole("link", { name: "Cutting disc" }).click();
+  await expect(page.getByRole("heading", { name: "Cutting disc", level: 1 })).toBeVisible();
+  made.item = address();
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  await expect(dialog()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog()).toBeHidden();
+  expect(await page.getByRole("row").count()).toBeGreaterThan(2);
+});
+
+test("the owner changes the shop details, and invoices show them", async () => {
+  await page.goto("/settings");
+  await expect(page.getByLabel("Shop name")).toHaveValue("Test Hardware");
+  await expect(page.getByRole("button", { name: "Save shop details" })).toBeDisabled();
+  await page.getByLabel("Shop name").fill("");
+  await page.getByRole("button", { name: "Save shop details" }).click();
+  await expect(page.getByText("Enter the shop's name.")).toBeVisible();
+  await page.getByLabel("Shop name").fill("Perera Tools");
+  await page.getByRole("button", { name: "Save shop details" }).click();
+  await expect(page.getByText("Shop details saved.").first()).toBeVisible();
+  await page.goto(`${made.sale}/print`);
+  await expect(page.getByText("Perera Tools")).toBeVisible();
+});
+
+test("backups say when the server is not set up for them", async () => {
+  await page.goto("/settings?drive=failed");
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await expect(page.getByText("Google Drive is not set up on the server yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Google Drive" })).toHaveCount(0);
+  await expect(page.getByText("Google Drive could not be connected. Try again.").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("each role sees only its own pages", async ({ browser }) => {
+  const menus: Record<string, string[]> = {
+    cass: ["Dashboard", "Sales", "Customers", "Inventory"],
+    reza: ["Dashboard", "Rentals", "Customers", "Inventory"],
+    sam: ["Dashboard", "Inventory", "Customers"],
+  };
+  const all = ["Dashboard", "Rentals", "Sales", "Customers", "Inventory", "Staff"];
+  for (const [username, expected] of Object.entries(menus)) {
+    const staff = await newPage(browser);
+    await signIn(staff, username);
+    for (const name of all) {
+      const link = staff.locator("[data-sidebar=menu]").getByRole("link", { name: new RegExp(`^${name}`) });
+      if (expected.includes(name)) await expect(link, `${username} ${name}`).toBeVisible();
+      else await expect(link, `${username} ${name}`).toHaveCount(0);
+    }
+    await staff.goto("/staff");
+    await expect(staff.getByText("Not available for your role")).toBeVisible();
+    await staff.context().close();
+  }
+});
+
+test("old numbered addresses are not found", async () => {
+  await page.goto("/customers");
+  await page.getByRole("link", { name: /Nimal Perera/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Nimal Perera", level: 1 })).toBeVisible();
+  made.customer = address();
+  for (const path of ["/rentals/1", "/sales/1", "/customers/1", "/inventory/1"]) {
+    await page.goto(path);
+    await expect(page.getByText("This record does not exist, or the address is wrong.")).toBeVisible();
+  }
+});
+
+test("when the session ends, signing in returns to the same page", async ({ browser }) => {
+  const staff = await newPage(browser);
+  await signIn(staff, "cass");
+  await expect(staff.getByText("Welcome back, ").first()).toBeVisible();
+  await staff.goto("/inventory?q=disc");
+  await expect(staff.getByRole("link", { name: "Cutting disc" })).toBeVisible();
+  await staff.request.post("/api/v1/auth/logout", { headers: { "X-Requested-With": "ToolLedger" } });
+  await staff.locator("[data-sidebar=menu]").getByRole("link", { name: /^Sales/ }).click();
+  await expect(staff.getByText("Your session has ended. Please sign in again.").first()).toBeVisible();
+  await staff.getByLabel("Username").fill("cass");
+  await staff.getByLabel("Password", { exact: true }).fill("wrong");
+  await staff.getByRole("button", { name: "Sign in" }).click();
+  await expect(staff.getByRole("alert").filter({ hasText: "do not match" })).toBeVisible();
+  await staff.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await staff.getByRole("button", { name: "Sign in" }).click();
+  await expect(staff).toHaveURL(/\/sales$/);
+  await staff.context().close();
+});
+
+const pages = () => ["/", "/rentals", "/rentals/new", made.rental, "/sales", "/sales/new", made.sale, "/customers", made.customer, "/inventory", made.item, "/staff", "/settings", `${made.rental}/print`, `${made.sale}/print`];
+
+for (const theme of ["light", "dark"] as const)
+  for (const size of ["desktop", "phone"] as const)
+    test(`every page is accessible and fits: ${theme}, ${size}`, async () => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(size === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      const failures: string[] = [];
+      for (const path of pages()) {
+        await page.goto(path);
+        await expect(page.locator("h1").first()).toBeVisible();
+        await expect(page.locator("[data-slot=skeleton]")).toHaveCount(0);
+        await page.waitForTimeout(700); // Figures fade in.
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${theme}-${size}-${path.slice(1).replaceAll("/", "-") || "dashboard"}.png`, fullPage: true });
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        for (const violation of violations) failures.push(`${path}: ${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).slice(0, 3).join(" | ")}`);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (overflow > 0) failures.push(`${path}: ${overflow}px wider than the screen`);
+      }
+      expect.soft(failures).toEqual([]);
+    });

@@ -1,0 +1,394 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ToolLedger theme (shadcn/ui tokens), in Kova's yellow. Yellow is a fill with ink text on it, for the main action, the
+   logo and the mark on the active tab or step. As text or a line on white it cannot be read, so --brand-strong (text)
+   and --ring (focus) are ochre in the light theme. Backgrounds are plain greys, never tinted: least of all in the dark
+   theme. Red is for overdue, errors and destructive actions, orange for money still owed, green only for success. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #17150f;
+  --card: #ffffff;
+  --card-foreground: #17150f;
+  --popover: #ffffff;
+  --popover-foreground: #17150f;
+  --primary: #edac10;
+  --primary-foreground: #17150f;
+  --secondary: #eeede9;
+  --secondary-foreground: #17150f;
+  --muted: #f4f4f1;
+  --muted-foreground: #625e55;
+  --accent: #f0f0ec;
+  --accent-foreground: #17150f;
+  --destructive: #c62f35;
+  --success: #17754b;
+  --warning: #c2480a;
+  --success-foreground: #125c3b;
+  --warning-foreground: #a33c08;
+  --brand: #edac10;
+  --brand-foreground: #17150f;
+  --brand-strong: #7a5200;
+  --brand-soft: #f4f3ef;
+  --brand-2: #4a78b8;
+  --info: #2f5f9e;
+  --border: #e4e2da;
+  --input: #c4c0b4;
+  --ring: #8a5c00;
+  --chart-1: #edac10;
+  --chart-2: #4a78b8;
+  --chart-3: #8c887d;
+  --chart-4: #4a78b8;
+  --chart-5: #17754b;
+  --sidebar: #f7f6f3;
+  --sidebar-foreground: #2b2920;
+  --sidebar-primary: #edac10;
+  --sidebar-primary-foreground: #17150f;
+  --sidebar-accent: #eeede8;
+  --sidebar-accent-foreground: #17150f;
+  --sidebar-active: #e8e6df;
+  --sidebar-active-foreground: #17150f;
+  --sidebar-border: #e4e2da;
+  --sidebar-ring: #8a5c00;
+  --canvas: #ffffff;
+  --tile-orange: #ffffff;
+  --tile-orange-foreground: #a33c08;
+  --tile-blue: #ffffff;
+  --tile-blue-foreground: #2f5f9e;
+  --tile-green: #ffffff;
+  --tile-green-foreground: #17754b;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #161618;
+  --foreground: #f4f4f5;
+  --card: #1c1c1f;
+  --card-foreground: #f4f4f5;
+  --popover: #232326;
+  --popover-foreground: #f4f4f5;
+  --primary: #edb021;
+  --primary-foreground: #131315;
+  --secondary: #2f2f33;
+  --secondary-foreground: #f4f4f5;
+  --muted: #262629;
+  --muted-foreground: #a9a9b0;
+  --accent: #2f2f33;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ff8a8a;
+  --success: #5fd49a;
+  --warning: #ff9a5c;
+  --success-foreground: #8fe3b9;
+  --warning-foreground: #ffb486;
+  --brand: #edb021;
+  --brand-foreground: #131315;
+  --brand-strong: #ffd766;
+  --brand-soft: #353539;
+  --brand-2: #7a9fdc;
+  --info: #9bbbe8;
+  --chart-1: #edb021;
+  --chart-2: #7a9fdc;
+  --chart-3: #85858d;
+  --chart-4: #7a9fdc;
+  --chart-5: #5fd49a;
+  --border: #343438;
+  --input: #58585e;
+  --ring: #edb021;
+  --sidebar: #161618;
+  --sidebar-foreground: #d0d0d5;
+  --sidebar-primary: #edb021;
+  --sidebar-primary-foreground: #131315;
+  --sidebar-accent: #29292c;
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-active: #2f2f33;
+  --sidebar-active-foreground: #f4f4f5;
+  --sidebar-border: #343438;
+  --sidebar-ring: #edb021;
+  --canvas: #161618;
+  --tile-orange: #1c1c1f;
+  --tile-orange-foreground: #ffb486;
+  --tile-blue: #1c1c1f;
+  --tile-blue-foreground: #9bbbe8;
+  --tile-green: #1c1c1f;
+  --tile-green-foreground: #8fe3b9;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-2: var(--brand-2);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-canvas: var(--canvas);
+  --color-tile-orange: var(--tile-orange);
+  --color-tile-orange-foreground: var(--tile-orange-foreground);
+  --color-tile-blue: var(--tile-blue);
+  --color-tile-blue-foreground: var(--tile-blue-foreground);
+  --color-tile-green: var(--tile-green);
+  --color-tile-green-foreground: var(--tile-green-foreground);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  /* The type scale. 2xs: badges only. xs: hints, table headers, details. sm: body, tables, fields and buttons.
+     base: section titles. xl: key figures. 2xl: page titles. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.1875rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.75rem;
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply min-h-svh bg-background text-sm text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1, h2 {
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Sidebar widths. */
+[data-slot="sidebar-wrapper"] {
+  --sidebar-width: 15rem;
+  --sidebar-width-icon: 3rem;
+}
+[data-slot="sidebar"][data-mobile="true"] {
+  --sidebar-width: 18rem;
+}
+
+/* The app frame. */
+.app-frame {
+  background-color: var(--background);
+}
+
+/* The signed-in person's avatar: a plain hairline ring, no gradient. */
+.avatar-ring {
+  border-radius: 9999px;
+  padding: 1px;
+  background: var(--border);
+}
+
+/* Line icons a touch lighter than Lucide's default 2px. */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Numbers line up in tables. */
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading placeholders: a grey block with a light passing over it. (shadcn's `shimmer` is for text: it hides blocks.) */
+@keyframes skeleton {
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  background: linear-gradient(100deg, var(--secondary) 35%, var(--muted) 50%, var(--secondary) 65%) 0 0 / 200% 100%;
+  animation: skeleton 1.6s linear infinite;
+}
+
+/* The logo as a loader: the nut is drawn, the ledger lines are written one after another, then all is wiped. */
+@keyframes logo-write {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  4% { opacity: 1; }
+  30%, 70% { stroke-dashoffset: 0; opacity: 1; }
+  96% { opacity: 1; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+.logo-writing path {
+  stroke-dasharray: 1 1.5;
+  animation: logo-write 2s cubic-bezier(0.65, 0, 0.35, 1) infinite both;
+}
+.logo-writing path:nth-child(2) { animation-delay: 0.16s; }
+.logo-writing path:nth-child(3) { animation-delay: 0.28s; }
+.logo-writing path:nth-child(4) { animation-delay: 0.4s; }
+
+/* Changing the theme: the new one is uncovered as a circle (ThemeToggle), so the browser's own cross-fade is off. */
+.theme-reveal::view-transition-old(root),
+.theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The sign-in backdrop's shapes drift a few pixels and back. */
+@keyframes auth-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-14px, 10px); }
+}
+.auth-drift { animation: auth-drift 14s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .auth-drift,
+  .skeleton { animation: none; }
+  .logo-writing path { animation: none; stroke-dasharray: none; }
+}
+
+/* Dropdowns: where the browser allows it (Chromium's customizable select), the native <select>'s option list is
+   styled like the app's menus: a rounded card with a shadow, roomy rows, a hover tint and a check on the chosen one.
+   Keyboard, screen reader and form behaviour stay native; other browsers keep their own list. */
+@supports (appearance: base-select) {
+  select[data-slot="native-select"],
+  select[data-slot="native-select"]::picker(select) {
+    appearance: base-select;
+  }
+  select[data-slot="native-select"] {
+    display: flex;
+    align-items: center;
+  }
+  select[data-slot="native-select"]::picker-icon {
+    display: none;
+  }
+  select[data-slot="native-select"]::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    min-width: anchor-size(width);
+    max-height: 18rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow:
+      0 10px 24px -6px oklch(0 0 0 / 0.16),
+      0 2px 6px -2px oklch(0 0 0 / 0.1);
+    opacity: 1;
+    transition:
+      opacity 0.12s ease,
+      translate 0.12s ease,
+      display 0.12s allow-discrete,
+      overlay 0.12s allow-discrete;
+  }
+  select[data-slot="native-select"]:not(:open)::picker(select) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  @starting-style {
+    select[data-slot="native-select"]:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  select[data-slot="native-select"] option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: calc(var(--radius) * 0.7);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--popover-foreground);
+    background: transparent;
+    cursor: default;
+  }
+  select[data-slot="native-select"] option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    content: "✓";
+    font-size: 0.8rem;
+    color: var(--foreground);
+  }
+  select[data-slot="native-select"] option:hover,
+  select[data-slot="native-select"] option:focus-visible {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
+  }
+  select[data-slot="native-select"] option:checked {
+    font-weight: 500;
+  }
+  select[data-slot="native-select"] option:disabled {
+    opacity: 0.5;
+  }
+  select[data-slot="native-select"] optgroup {
+    padding: 0.25rem 0;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Printed invoices: only the sheet, on white, whatever the theme. */
+@page {
+  size: A4;
+  margin: 12mm 14mm;
+}
+@page {
+  size: A4;
+  margin: 12mm 14mm;
+}
+@media print {
+  html,
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
