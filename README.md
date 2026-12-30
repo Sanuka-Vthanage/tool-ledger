@@ -99,24 +99,25 @@ After pulling new changes, run `make dev` again: it installs new packages and ap
 
 Mock data fills the application with about eight weeks of realistic activity: items, customers, sales, and rentals that are out, overdue, returned and paid.
 
-1. Run `make dev` and create the owner account.
+1. Run `make dev`. You do not need to create an owner account first.
 2. In a second terminal, run:
 
    ```sh
    make seed
    ```
 
-3. Reload the page.
+3. Reload the page and sign in as `demo-admin`.
 
-This also adds one demo account for each staff role. All of them use the password `demo-pass-1`:
+This also adds one demo account for each role. All of them use the password `demo-pass-1`:
 
 | Username | Role |
 |---|---|
+| `demo-admin` | Owner (full access) |
 | `demo-cashier` | Cashier |
 | `demo-rentals` | Rental clerk |
 | `demo-stock` | Storekeeper |
 
-`make seed` refuses to run on a production database, on a database that already has records, or before there is an owner account.
+`make seed` refuses to run on a production database, on a database that already has records, or when a demo account already exists.
 
 To start again, reset the development database. **This permanently deletes everything in it:**
 
@@ -125,7 +126,7 @@ docker compose down -v
 make dev
 ```
 
-Then create the owner account and run `make seed` again.
+Then run `make seed` again.
 
 ## Make commands
 

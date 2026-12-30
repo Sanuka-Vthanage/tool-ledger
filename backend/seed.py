@@ -27,6 +27,7 @@ from app.services.sales import create_sale, get_sale_balance, record_sale_paymen
 from app.services.users import create_user  # noqa: E402
 
 PASSWORD = "demo-pass-1"  # Only ever used on a database on this PC; see check().
+ADMIN = "demo-admin"
 STAFF = [
     ("demo-cashier", "Dilani Fernando", "cashier"),
     ("demo-rentals", "Kasun Silva", "rental_clerk"),
@@ -124,10 +125,8 @@ def check(app):
         return "Mock data is only for the development database on this PC."
     if any(db.session.query(model.id).first() for model in (Customer, Item, Sale, Rental)):
         return "The database already has records, so nothing was added."
-    if User.query.filter_by(role=User.ROLE_OWNER, active=True).first() is None:
-        return "Create your owner account in the app first, then run this again."
-    if User.query.filter(User.username.in_([name for name, _, _ in STAFF])).first():
-        return "The demo staff accounts already exist, so nothing was added."
+    if User.query.filter(User.username.in_([ADMIN, *(name for name, _, _ in STAFF)])).first():
+        return "The demo accounts already exist, so nothing was added."
     return None
 
 
@@ -140,10 +139,14 @@ def seed():
         at = datetime.combine(today - timedelta(days=days_ago), time(hour, minute), COLOMBO).astimezone(timezone.utc)
         return min(at, real_now - timedelta(minutes=5))
 
-    owner = User.query.filter_by(role=User.ROLE_OWNER, active=True).order_by(User.id).first().id
+    first_owner = User.query.filter_by(role=User.ROLE_OWNER, active=True).order_by(User.id).first()
     move_app_clock()
 
     Clock.current = moment(60, 8)
+    owner = create_user(
+        username=ADMIN, full_name="Demo Admin", role=User.ROLE_OWNER, password=PASSWORD,
+        created_by_id=first_owner.id if first_owner else None,
+    ).id
     staff = {role: create_user(username=u, full_name=n, role=role, password=PASSWORD, created_by_id=owner).id for u, n, role in STAFF}
     cashier, clerk, keeper = staff["cashier"], staff["rental_clerk"], staff["storekeeper"]
     items = {}
@@ -255,4 +258,4 @@ if __name__ == "__main__":
             sys.exit(problem)
         seed()
         print(f"Added {Item.query.count()} items, {Customer.query.count()} customers, {Sale.query.count()} sales and {Rental.query.count()} rentals.")
-        print(f"Demo staff: {', '.join(name for name, _, _ in STAFF)} (password: {PASSWORD})")
+        print(f"Demo accounts: {', '.join([ADMIN, *(name for name, _, _ in STAFF)])} (password: {PASSWORD})")
