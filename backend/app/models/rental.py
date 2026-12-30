@@ -2,9 +2,10 @@ from decimal import Decimal
 from datetime import datetime, timezone
 
 from app.extensions import db
+from app.models.public_id import PublicIdMixin
 
 
-class Rental(db.Model):
+class Rental(PublicIdMixin, db.Model):
     __tablename__ = "rentals"
 
     STATUS_ACTIVE = "active"

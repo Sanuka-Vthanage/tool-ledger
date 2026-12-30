@@ -14,6 +14,7 @@ import { PasswordInput } from "@/features/auth/PasswordInput";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { api, showServerErrors } from "@/lib/api";
 import { control, requiredText } from "@/lib/forms";
+import { toast } from "@/lib/toast";
 import type { User } from "@/lib/types";
 
 const schema = z.object({
@@ -32,7 +33,11 @@ export function SetupPage() {
   const create = useMutation({
     mutationFn: (values: z.infer<typeof schema>) => api.post<User>("/auth/setup", values),
     onMutate: () => setProblem(""),
-    onSuccess: signedIn,
+    meta: { errors: "inline" },
+    onSuccess: (who) => {
+      signedIn(who);
+      toast.success("ToolLedger is ready. You are signed in as the owner.");
+    },
     onError: (error) => setProblem(showServerErrors(form, error, ["full_name", "username", "password"])),
   });
 

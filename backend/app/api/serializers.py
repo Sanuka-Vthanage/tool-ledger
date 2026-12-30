@@ -36,7 +36,7 @@ def _by(row):
 
 def item(row):
     return {
-        "id": row.id,
+        "id": row.public_id,
         "sku": row.sku,
         "name": row.name,
         "description": row.description,
@@ -46,6 +46,7 @@ def item(row):
         "rent_monthly_rate": money(row.rent_monthly_rate),
         "deposit_amount": money(row.deposit_amount),
         "stock_on_hand": row.stock_on_hand,
+        "low_stock_level": row.low_stock_level,
         "can_sell": row.can_sell,
         "can_rent": row.can_rent,
         "active": row.active,
@@ -53,14 +54,14 @@ def item(row):
     }
 
 
-def movement(row):
+def movement(row, refs):
     return {
         "id": row.id,
         "quantity_delta": row.quantity_delta,
         "reason": row.reason,
         "department": row.department,
         "ref_type": row.ref_type,
-        "ref_id": row.ref_id,
+        "ref_id": refs.get((row.ref_type, row.ref_id)),
         "note": row.note,
         "created_by": _by(row),
         "created_at": when(row.created_at),
@@ -77,7 +78,7 @@ def customer_ref(row, viewer):
         return None
     contacts = _sees_contacts(viewer)
     return {
-        "id": row.id,
+        "id": row.public_id,
         # Without a name or company, the display name is the phone number.
         "display_name": row.display_name if contacts or row.name or row.company_name else f"Customer #{row.id}",
         "phone": row.phone if contacts else None,
@@ -126,7 +127,7 @@ def payment(row):
 def sale_summary(row, viewer):
     balance = get_sale_balance(row)
     return {
-        "id": row.id,
+        "id": row.public_id,
         "invoice_no": row.invoice_no,
         "customer": customer_ref(row.customer, viewer),
         "status": row.status,
@@ -149,7 +150,7 @@ def sale(row, viewer):
         "items": [
             {
                 "id": line.id,
-                "item_id": line.item_id,
+                "item_id": line.item.public_id,
                 "sku": line.item.sku,
                 "name": line.item.name,
                 "quantity": line.quantity,
@@ -185,7 +186,7 @@ def rental_totals(summary):
 
 def rental_summary(row, viewer, summary=None):
     return {
-        "id": row.id,
+        "id": row.public_id,
         "invoice_no": row.invoice_no,
         "customer": customer_ref(row.customer, viewer),
         "rented_out_at": when(row.rented_out_at),
@@ -208,7 +209,7 @@ def rental(row, viewer):
         "items": [
             {
                 "id": line.id,
-                "item_id": line.item_id,
+                "item_id": line.item.public_id,
                 "sku": line.item.sku,
                 "name": line.item.name,
                 "quantity": line.quantity,
@@ -223,7 +224,7 @@ def rental(row, viewer):
         "sale_lines": [
             {
                 "id": line.id,
-                "item_id": line.item_id,
+                "item_id": line.item.public_id,
                 "name": line.item.name,
                 "sku": line.item.sku,
                 "quantity": line.qty,
@@ -269,4 +270,33 @@ def rental(row, viewer):
             for entry in row.payments
             if entry.kind == Payment.KIND_DEPOSIT_HELD
         ],
+    }
+
+
+def backup_run(row):
+    return {
+        "id": row.id,
+        "trigger": row.trigger,
+        "status": row.status,
+        "created_at": when(row.created_at),
+        "finished_at": when(row.finished_at),
+        "size_bytes": row.size_bytes,
+        "error": row.error,
+    }
+
+
+def backup_status(status):
+    """The link's token is left out on purpose."""
+    link, last = status["link"], status["last_success"]
+    return {
+        **{key: status[key] for key in ("configured", "hour", "in_progress", "stalled", "overdue")},
+        "link": link
+        and {
+            "account_email": link.account_email,
+            "folder_url": f"https://drive.google.com/drive/folders/{link.folder_id}",
+            "connected_at": when(link.connected_at),
+            "needs_reconnect": link.needs_reconnect,
+        },
+        "last_success": last and backup_run(last),
+        "recent": [backup_run(row) for row in status["recent"]],
     }

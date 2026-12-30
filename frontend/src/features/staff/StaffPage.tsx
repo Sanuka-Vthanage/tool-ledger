@@ -12,6 +12,7 @@ import { FormDialog } from "@/components/app/FormDialog";
 import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { TableSkeleton } from "@/components/app/Skeletons";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { SwitchRow } from "@/components/app/SwitchRow";
 import { Button } from "@/components/ui/button";
@@ -147,7 +148,7 @@ export function StaffPage() {
           </Button>
         }
       />
-      <QueryView query={staff} label="Loading staff…">
+      <QueryView query={staff} label="Loading staff…" skeleton={<TableSkeleton label="Loading staff…" />}>
         {(users) => (
           <TableFrame>
             <Table>

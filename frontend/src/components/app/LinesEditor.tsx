@@ -67,7 +67,7 @@ export function LinesEditor({
         <span />
       </div>
       {lines.map((line, row) => {
-        const item = byId.get(line.item_id ?? 0);
+        const item = byId.get(line.item_id ?? "");
         const problem = errors?.[row];
         const stock = line.item_id === null ? undefined : short.get(line.item_id);
         const message = problem?.item_id?.message ?? problem?.quantity?.message ?? problem?.price?.message ?? (stock !== undefined ? `Only ${stock} in stock.` : undefined);
@@ -81,7 +81,7 @@ export function LinesEditor({
                 label={name}
                 options={options}
                 value={line.item_id}
-                onChange={(item_id) => change(row, { item_id, price: priced ? (byId.get(item_id ?? 0)?.sale_price ?? "") : "" })}
+                onChange={(item_id) => change(row, { item_id, price: priced ? (byId.get(item_id ?? "")?.sale_price ?? "") : "" })}
                 placeholder={`Choose ${kind === "rental" ? "a tool" : "an item"}`}
                 searchLabel="Search by name or SKU"
                 empty={`No ${kind === "rental" ? "rentable tools" : "items for sale"} match.`}

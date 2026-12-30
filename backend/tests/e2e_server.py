@@ -5,6 +5,7 @@ import os
 URL = "postgresql+psycopg2://test:test@localhost:55432/toolledger_test"
 # Fixed on purpose: this script drops everything in the database it connects to.
 os.environ["DATABASE_URL"] = URL
+os.environ["GOOGLE_CLIENT_ID"] = ""
 os.environ["SHOP_NAME"] = "Test Hardware"
 os.environ["SHOP_ADDRESS"] = "12 Main Street, Colombo"
 os.environ["SHOP_PHONE"] = "011 234 5678"

@@ -1,5 +1,7 @@
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 
+import { idleFor } from "@/lib/activity";
+
 /** What the API says went wrong. `fields` maps a field name (or `items.0.quantity`) to its message. */
 export class ApiError extends Error {
   constructor(
@@ -13,24 +15,48 @@ export class ApiError extends Error {
   }
 }
 
+const TIMEOUT_MS = 30_000;
+const UNAVAILABLE = "The server is not available right now. Try again in a moment.";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let response: Response;
+  let data: unknown;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
       credentials: "same-origin",
       // The server refuses changes without this header, which other websites cannot send.
-      headers: { "X-Requested-With": "ToolLedger", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      // X-Idle: nobody is using the app, so this request must not keep the session open.
+      headers: {
+        "X-Requested-With": "ToolLedger",
+        ...(idleFor() > 60_000 ? { "X-Idle": "1" } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
     });
-  } catch {
+    if (response.status === 204) return undefined as T;
+    const text = await response.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new ApiError(response.ok ? 502 : response.status, "unavailable", UNAVAILABLE);
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (abort.signal.aborted) {
+      const message = method === "GET" ? "The server took too long to answer. Try again." : "The server took too long to answer. It may still have saved this, so check before you try again.";
+      throw new ApiError(0, "timeout", message);
+    }
     throw new ApiError(0, "offline", "The server could not be reached. Check that it is running, then try again.");
+  } finally {
+    clearTimeout(timer);
   }
-  if (response.status === 204) return undefined as T;
-  const data: unknown = await response.json().catch(() => null);
   if (response.ok) return data as T;
   const error = (data as { error?: { code: string; message: string; fields?: Record<string, string> } } | null)?.error;
-  throw new ApiError(response.status, error?.code ?? "unavailable", error?.message ?? "The server is not available right now. Try again in a moment.", error?.fields);
+  throw new ApiError(response.status, error?.code ?? "unavailable", error?.message ?? UNAVAILABLE, error?.fields);
 }
 
 export const api = {
@@ -40,7 +66,8 @@ export const api = {
 };
 
 export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong. Try again.";
+  // Any other error is a fault in the app, and its text means nothing to the user.
+  return error instanceof ApiError ? error.message : "Something went wrong. Reload the page and try again.";
 }
 
 /**

@@ -14,6 +14,8 @@ import { QueryView } from "@/components/app/QueryView";
 import { ReasonDialog, type ReasonAction } from "@/components/app/ReasonDialog";
 import { MoreActions, type MoreItem } from "@/components/app/RowActions";
 import { FactList, Section } from "@/components/app/Section";
+import { DetailSkeleton } from "@/components/app/Skeletons";
+import { Stamp } from "@/components/app/Stamp";
 import { StatusStrip, type StripTone } from "@/components/app/StatusStrip";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
@@ -22,10 +24,11 @@ import { AddSaleItemDialog } from "@/features/rentals/AddSaleItemDialog";
 import { RentalBadge } from "@/features/rentals/RentalBadge";
 import { ReturnDialog } from "@/features/rentals/ReturnDialog";
 import { Timeline } from "@/features/rentals/Timeline";
-import { api, messageOf } from "@/lib/api";
+import { api } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
 import { METHOD_LABELS, plural } from "@/lib/labels";
 import { fromCents, isPositive, rupees, toCents } from "@/lib/money";
+import { paidOn } from "@/lib/payments";
 import { toast } from "@/lib/toast";
 import type { Deposit, Rental } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -35,8 +38,8 @@ type Open = { kind: "return" | "returnAndPay" | "pay" | "sell" | "hold" | "giveB
 function Deposits({ rental, open }: { rental: Rental; open: (dialog: Open) => void }) {
   const settle = useMutation({
     mutationFn: () => api.post<Rental>(`/rentals/${rental.id}/deposits/settle`),
+    meta: { errors: "toast" },
     onSuccess: () => toast.success("Deposits settled."),
-    onError: (error) => toast.error(messageOf(error)),
   });
   const deposits = rental.deposits.filter((deposit) => !deposit.voided);
   const held = deposits.some((deposit) => isPositive(deposit.remaining));
@@ -265,7 +268,8 @@ function RentalView({ rental }: { rental: Rental }) {
       <DetailHeader
         icon={Wrench}
         title={rental.invoice_no}
-        status={<RentalBadge {...totals} />}
+        // Once paid, the stamp below says so.
+        status={totals.status !== "paid" && <RentalBadge {...totals} />}
         meta={[<EntityLink href={`/customers/${customer.id}`}>{customer.display_name}</EntityLink>, <ContactButtons name={customer.display_name} phone={customer.phone} whatsapp={customer.whatsapp} />]}
         actions={
           <>
@@ -290,6 +294,7 @@ function RentalView({ rental }: { rental: Rental }) {
       />
       <StatusStrip
         {...standing(rental)}
+        stamp={totals.status === "paid" && <Stamp label="Paid" date={paidOn(rental.payments)} />}
         figures={[
           inCredit
             ? { label: "In credit", value: rupees(totals.credit), tone: "success", hint: isOut ? "Used as tools come back" : "To give back to the customer" }
@@ -403,7 +408,7 @@ export function RentalPage() {
   const { id } = useParams();
   const rental = useQuery({ queryKey: ["rentals", id], queryFn: () => api.get<Rental>(`/rentals/${id}`) });
   return (
-    <QueryView query={rental} label="Loading the rental…">
+    <QueryView query={rental} label="Loading the rental…" skeleton={<DetailSkeleton label="Loading the rental…" />}>
       {(data) => <RentalView rental={data} />}
     </QueryView>
   );

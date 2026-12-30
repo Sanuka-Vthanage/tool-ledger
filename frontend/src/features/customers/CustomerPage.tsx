@@ -14,7 +14,9 @@ import { Link } from "@/components/app/Link";
 import { PageTabs } from "@/components/app/PageTabs";
 import { QueryView } from "@/components/app/QueryView";
 import { FactList, Section } from "@/components/app/Section";
+import { DetailSkeleton } from "@/components/app/Skeletons";
 import { StatGrid, type Stat } from "@/components/app/StatGrid";
+import { StampMark } from "@/components/app/Stamp";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -28,7 +30,7 @@ import { isPositive, rupees } from "@/lib/money";
 import type { CustomerProfile } from "@/lib/types";
 
 /** The record's number: a link when the user's role may open it. */
-function Ref({ kind, id, children }: { kind: "rental" | "sale"; id: number; children: ReactNode }) {
+function Ref({ kind, id, children }: { kind: "rental" | "sale"; id: string; children: ReactNode }) {
   const can = useCan();
   return can(kind === "rental" ? "rentals" : "sales") ? <EntityLink href={`/${kind}s/${id}`}><Code>{children}</Code></EntityLink> : <span className="font-medium"><Code>{children}</Code></span>;
 }
@@ -152,7 +154,7 @@ function HistoryTable({ profile }: { profile: CustomerProfile }) {
                 <span className="ml-2 text-xs text-muted-foreground">{entry.kind === "rental" ? "Rental" : "Sale"}</span>
               </TableCell>
               <TableCell>
-                <StatusBadge tone={STATUS[entry.status].tone}>{STATUS[entry.status].label}</StatusBadge>
+                {entry.status === "paid" ? <StampMark>{STATUS.paid.label}</StampMark> : <StatusBadge tone={STATUS[entry.status].tone}>{STATUS[entry.status].label}</StatusBadge>}
               </TableCell>
               {profile.show_financials && <TableCell className="num">{rupees(entry.amount)}</TableCell>}
             </TableRow>
@@ -252,7 +254,7 @@ export function CustomerPage() {
   const { id } = useParams();
   const profile = useQuery({ queryKey: ["customers", id], queryFn: () => api.get<CustomerProfile>(`/customers/${id}`) });
   return (
-    <QueryView query={profile} label="Loading the customer…">
+    <QueryView query={profile} label="Loading the customer…" skeleton={<DetailSkeleton label="Loading the customer…" />}>
       {(data) => <Profile key={data.id} profile={data} />}
     </QueryView>
   );

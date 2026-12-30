@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { TableSkeleton } from "@/components/app/Skeletons";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SaleBadge } from "@/features/sales/SaleBadge";
@@ -53,7 +54,7 @@ export function SalesPage() {
           className="sm:max-w-md sm:flex-1"
         />
       </Toolbar>
-      <QueryView query={sales} label="Loading sales…">
+      <QueryView query={sales} label="Loading sales…" skeleton={<TableSkeleton label="Loading sales…" />}>
         {(data) =>
           data.total === 0 ? (
             q ? (

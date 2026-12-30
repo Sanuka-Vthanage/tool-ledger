@@ -37,3 +37,7 @@ dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+
+# Database dumps hold customer data and password hashes
+backup*.sql
+*.dump

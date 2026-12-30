@@ -7,13 +7,16 @@ export type StripTone = keyof typeof TONES;
 type Figure = { label: string; value: ReactNode; hint?: ReactNode; tone?: StripTone };
 
 /** The state of a rental or a sale at a glance: in words on the left, the amounts that matter on the right. */
-export function StatusStrip({ title, tone = "default", detail, children, figures }: { title: string; tone?: StripTone; detail?: ReactNode; children?: ReactNode; figures: Figure[] }) {
+export function StatusStrip({ title, tone = "default", detail, stamp, children, figures }: { title: string; tone?: StripTone; detail?: ReactNode; stamp?: ReactNode; children?: ReactNode; figures: Figure[] }) {
   return (
     <div className="mb-6 grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="flex flex-col justify-center gap-3 px-4 py-4">
-        <div className="space-y-1">
-          <p className={cn("text-xl font-semibold tracking-tight", TONES[tone])}>{title}</p>
-          {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <p className={cn("text-xl font-semibold tracking-tight", TONES[tone])}>{title}</p>
+            {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+          </div>
+          {stamp}
         </div>
         {children}
       </div>

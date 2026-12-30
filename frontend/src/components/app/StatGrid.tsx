@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { type TileTone } from "@/components/app/IconTile";
 import { EASE, NumberTicker } from "@/components/app/motion";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export type Stat = { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon; tile?: TileTone; tone?: "default" | "warning" | "danger" | "success" };
@@ -28,9 +29,9 @@ const COLS: Record<number, string> = { 1: "md:grid-cols-1", 2: "md:grid-cols-2",
 
 /**
  * A row of key figures for a record: one hairline strip split into cells, each with a label, the figure (whole numbers
- * count up) and an optional hint. No shadows, no floating cards.
+ * count up) and an optional hint. While `loading`, the labels stay and the figures are placeholders. No shadows, no floating cards.
  */
-export function StatGrid({ items, className }: { items: Stat[]; className?: string }) {
+export function StatGrid({ items, loading = false, className }: { items: Stat[]; loading?: boolean; className?: string }) {
   return (
     <dl className={cn("mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border", COLS[Math.min(items.length, 6)] ?? "md:grid-cols-4", className)}>
       {items.map((s, i) => (
@@ -46,9 +47,9 @@ export function StatGrid({ items, className }: { items: Stat[]; className?: stri
             {s.label}
           </dt>
           <dd className={cn("truncate text-xl font-semibold tracking-tight tabular-nums", TONE[s.tone ?? "default"])}>
-            {typeof s.value === "number" && Number.isInteger(s.value) ? <NumberTicker value={s.value} /> : s.value}
+            {loading ? <Skeleton className="my-1 h-4 w-20 max-w-full" /> : typeof s.value === "number" && Number.isInteger(s.value) ? <NumberTicker value={s.value} /> : s.value}
           </dd>
-          {s.hint && <dd className="truncate text-xs text-muted-foreground">{s.hint}</dd>}
+          {s.hint && <dd className="truncate text-xs text-muted-foreground">{loading ? <Skeleton className="my-0.5 h-3 w-24 max-w-full" /> : s.hint}</dd>}
         </motion.div>
       ))}
     </dl>

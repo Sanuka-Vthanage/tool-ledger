@@ -9,7 +9,7 @@ import { NewSalePage } from "@/features/sales/NewSalePage";
 const answers: Record<string, unknown> = {
   "/api/v1/me": { id: 1, username: "c", full_name: "C", role: "cashier", active: true, created_at: "2026-01-01T00:00:00Z" },
   "/api/v1/customers": [],
-  "/api/v1/items": [{ id: 7, sku: "NAIL", name: "Nails", sale_price: "50.00", rent_daily_rate: "0.00", deposit_amount: "0.00", can_sell: true, can_rent: false, active: true, stock_on_hand: 4 }],
+  "/api/v1/items": [{ id: "nail7", sku: "NAIL", name: "Nails", sale_price: "50.00", rent_daily_rate: "0.00", deposit_amount: "0.00", can_sell: true, can_rent: false, active: true, stock_on_hand: 4 }],
 };
 const sent: unknown[] = [];
 
@@ -49,5 +49,5 @@ test("checks the form before sending, then shows what the server says beside the
   await user.type(screen.getByLabelText("Item 1: quantity"), "4");
   await user.click(screen.getByRole("button", { name: "Save sale" }));
   expect(await screen.findByText("Only 3 left.")).toBeTruthy();
-  expect(sent).toEqual([expect.objectContaining({ payment_method: "cash", customer_id: null, items: [{ item_id: 7, quantity: "4" }] })]);
+  expect(sent).toEqual([expect.objectContaining({ payment_method: "cash", customer_id: null, items: [{ item_id: "nail7", quantity: "4" }] })]);
 });

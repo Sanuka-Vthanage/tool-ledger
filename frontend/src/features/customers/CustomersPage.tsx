@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { TableSkeleton } from "@/components/app/Skeletons";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CustomerDialog } from "@/features/customers/CustomerDialog";
@@ -162,7 +163,7 @@ export function CustomersPage() {
           ]}
         />
       </Toolbar>
-      <QueryView query={customers} label="Loading customers…">
+      <QueryView query={customers} label="Loading customers…" skeleton={<TableSkeleton label="Loading customers…" />}>
         {(rows) =>
           shown.length > 0 ? (
             <CustomerTable customers={shown} onEdit={(customer) => setDialog({ customer })} />

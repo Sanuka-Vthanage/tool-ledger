@@ -3,40 +3,26 @@ import {
   ChevronsLeft,
   CirclePlus,
   Gauge,
-  KeyRound,
-  LogOut,
-  Moon,
   Package,
   Receipt,
-  Sun,
-  SunMoon,
+  Settings,
   UserCog,
   Users,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
-import { Fragment, Suspense, useEffect, useState } from "react";
+import { Fragment, Suspense, useEffect } from "react";
 import { Outlet, useLocation } from "react-router";
 
 import { can, useSession, type Area } from "@/app/session";
+import { AbstractMotif } from "@/components/app/AbstractMotif";
 import { CrumbProvider, useCrumbLabel } from "@/components/app/crumbs";
-import { LoadingState } from "@/components/app/Feedback";
 import { Link } from "@/components/app/Link";
 import { Logo, LogoMark } from "@/components/app/Logo";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { PageSkeleton } from "@/components/app/Skeletons";
+import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -54,10 +40,8 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { ChangePasswordDialog } from "@/features/auth/ChangePasswordDialog";
-import { api, messageOf } from "@/lib/api";
-import { ROLE_LABELS } from "@/lib/labels";
-import { toast } from "@/lib/toast";
+import { AccountMenu } from "@/layouts/AccountMenu";
+import { api } from "@/lib/api";
 import type { Role, User } from "@/lib/types";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; area?: Area };
@@ -73,7 +57,13 @@ const NAV: { label: string; items: NavItem[] }[] = [
     ],
   },
   { label: "Stock", items: [{ href: "/inventory", label: "Inventory", icon: Package, area: "inventory" }] },
-  { label: "Administration", items: [{ href: "/staff", label: "Staff", icon: UserCog, area: "staff" }] },
+  {
+    label: "Manage",
+    items: [
+      { href: "/staff", label: "Staff", icon: UserCog, area: "staff" },
+      { href: "/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ];
 
 const CREATE: NavItem[] = [
@@ -89,6 +79,7 @@ const CRUMBS: Record<string, string> = {
   customers: "Customers",
   inventory: "Inventory",
   staff: "Staff",
+  settings: "Settings",
   new: "New",
 };
 
@@ -127,83 +118,6 @@ function Crumbs() {
   );
 }
 
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Theme">
-          <Sun className="size-4 scale-100 rotate-0 transition-transform dark:scale-0 dark:-rotate-90" aria-hidden />
-          <Moon className="absolute size-4 scale-0 rotate-90 transition-transform dark:scale-100 dark:rotate-0" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
-          <DropdownMenuRadioItem value="light">
-            <Sun aria-hidden /> Light
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">
-            <Moon aria-hidden /> Dark
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system">
-            <SunMoon aria-hidden /> System
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-const initials = (name: string): string =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("") || "?";
-
-function UserAvatar({ user, className }: { user: User; className: string }) {
-  return (
-    <span className="avatar-ring shrink-0" aria-hidden>
-      <Avatar className={className}>
-        <AvatarFallback className="bg-muted text-xs font-semibold text-foreground">{initials(user.full_name)}</AvatarFallback>
-      </Avatar>
-    </span>
-  );
-}
-
-function AccountMenu({ user }: { user: User }) {
-  const { signOut } = useSession();
-  const [changing, setChanging] = useState(false);
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="rounded-full">
-            <span className="sr-only">Your account</span>
-            <UserAvatar user={user} className="size-7" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-52">
-          <DropdownMenuLabel>
-            <span className="block text-sm font-medium text-foreground">{user.full_name}</span>
-            <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABELS[user.role]}</span>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setChanging(true)}>
-            <KeyRound aria-hidden /> Change password
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void signOut().catch((e: unknown) => toast.error(messageOf(e)))}>
-            <LogOut aria-hidden /> Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} />}
-    </>
-  );
-}
-
 function AppSidebar({ user }: { user: User }) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar();
@@ -221,8 +135,8 @@ function AppSidebar({ user }: { user: User }) {
   return (
     <Sidebar collapsible="icon">
       <nav aria-label="Main" className="contents">
-        <SidebarHeader className="gap-3 px-3 pt-3 pb-1 group-data-[collapsible=icon]:px-2">
-          <div className="flex h-10 items-center justify-between pl-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pl-0">
+        <SidebarHeader className="gap-3 px-4 pt-3 pb-1 group-data-[collapsible=icon]:px-2">
+          <div className="flex h-10 items-center justify-between group-data-[collapsible=icon]:justify-center">
             <Link href="/" onClick={close} aria-label="ToolLedger dashboard" className="rounded-md group-data-[collapsible=icon]:hidden">
               <Logo />
             </Link>
@@ -250,10 +164,10 @@ function AppSidebar({ user }: { user: User }) {
             </SidebarMenu>
           )}
         </SidebarHeader>
-        <SidebarContent className="gap-0 px-2">
+        <SidebarContent className="gap-0 px-2 group-data-[collapsible=icon]:px-0">
           {groups.map((group) => (
             <SidebarGroup key={group.label} className="pt-2 pb-0.5">
-              <SidebarGroupLabel className="h-7 text-xs font-medium text-muted-foreground">{group.label}</SidebarGroupLabel>
+              <SidebarGroupLabel className="h-7 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:-mt-7">{group.label}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {group.items.map((item) => {
@@ -281,14 +195,12 @@ function AppSidebar({ user }: { user: User }) {
             </SidebarGroup>
           ))}
         </SidebarContent>
-        <SidebarFooter className="border-t border-sidebar-border p-2 group-data-[collapsible=icon]:hidden">
-          <div className="flex items-center gap-2.5 p-1.5">
-            <UserAvatar user={user} className="size-8" />
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-medium">{user.full_name}</p>
-              <p className="truncate text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</p>
-            </div>
-          </div>
+        <SidebarFooter className="border-t border-sidebar-border p-2">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <AccountMenu user={user} place="sidebar" />
+            </SidebarMenuItem>
+          </SidebarMenu>
         </SidebarFooter>
       </nav>
     </Sidebar>
@@ -312,17 +224,20 @@ export function AppLayout() {
         </a>
         <AppSidebar user={user} />
         <SidebarInset className="min-w-0 bg-background">
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-14 hidden h-96 overflow-hidden md:block [mask-image:linear-gradient(to_bottom,black,transparent)] print:hidden">
+            <AbstractMotif className="absolute -top-64 -right-56 size-[44rem] opacity-15" />
+          </div>
           <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
             <SidebarTrigger aria-label="Toggle navigation" className="-ml-1 text-muted-foreground" />
             <span aria-hidden className="mr-1 h-4 w-px bg-border" />
             <Crumbs />
             <div className="ml-auto flex items-center gap-1">
               <ThemeToggle />
-              <AccountMenu user={user} />
+              <AccountMenu user={user} place="header" />
             </div>
           </header>
-          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 outline-none sm:px-6">
-            <Suspense fallback={<LoadingState label="Loading…" rows={5} />}>
+          <main id="main" tabIndex={-1} className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-6 outline-none sm:px-6">
+            <Suspense fallback={<PageSkeleton />}>
               <Outlet />
             </Suspense>
           </main>

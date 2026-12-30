@@ -10,7 +10,7 @@ import { api, messageOf } from "@/lib/api";
 import { clean, control } from "@/lib/forms";
 import { emptyLine, lineCents, lineSchema, shortages } from "@/lib/lines";
 import { rupees } from "@/lib/money";
-import { useItems } from "@/lib/queries";
+import { listProblem, useItems } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import type { Rental } from "@/lib/types";
 
@@ -21,7 +21,7 @@ export function AddSaleItemDialog({ rental, onClose }: { rental: Rental; onClose
   const [checked, setChecked] = useState(false);
   const forSale = (items.data ?? []).filter((item) => item.active && item.can_sell);
   const byId = new Map(forSale.map((item) => [item.id, item]));
-  const item = byId.get(line.item_id ?? 0);
+  const item = byId.get(line.item_id ?? "");
   const result = lineSchema.safeParse(line);
   const issue = (field: string) => (checked && !result.success ? result.error.issues.find((i) => i.path[0] === field)?.message : undefined);
   const stock = line.item_id === null ? undefined : shortages([line], byId).get(line.item_id);
@@ -63,8 +63,9 @@ export function AddSaleItemDialog({ rental, onClose }: { rental: Rental; onClose
               disabled: row.stock_on_hand <= 0,
             }))}
             value={line.item_id}
-            onChange={(id) => setLine({ ...line, item_id: id, price: byId.get(id ?? 0)?.sale_price ?? "" })}
-            placeholder="Choose an item"
+            onChange={(id) => setLine({ ...line, item_id: id, price: byId.get(id ?? "")?.sale_price ?? "" })}
+            placeholder={items.isError && !items.data ? "Items could not be loaded" : "Choose an item"}
+            problem={listProblem(items)}
             searchLabel="Search by name or SKU"
             invalid={Boolean(issue("item_id"))}
           />

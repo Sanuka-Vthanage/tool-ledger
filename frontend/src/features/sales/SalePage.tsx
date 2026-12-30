@@ -14,7 +14,9 @@ import { QueryView } from "@/components/app/QueryView";
 import { ReasonDialog } from "@/components/app/ReasonDialog";
 import { IconAction } from "@/components/app/RowActions";
 import { FactList, Section } from "@/components/app/Section";
+import { DetailSkeleton } from "@/components/app/Skeletons";
 import { StatusBadge } from "@/components/app/StatusBadge";
+import { Stamp } from "@/components/app/Stamp";
 import { StatusStrip, type StripTone } from "@/components/app/StatusStrip";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
@@ -24,6 +26,7 @@ import { api } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
 import { METHOD_LABELS } from "@/lib/labels";
 import { isPositive, rupees, toCents } from "@/lib/money";
+import { paidOn } from "@/lib/payments";
 import type { Payment, Sale } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -40,12 +43,14 @@ function SaleView({ sale }: { sale: Sale }) {
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<Payment>();
   const owed = sale.status !== "cancelled" && isPositive(sale.balance);
+  // The stamp below says so already.
+  const paid = sale.status !== "cancelled" && !owed;
   return (
     <>
       <DetailHeader
         icon={Receipt}
         title={sale.invoice_no}
-        status={<SaleBadge sale={sale} />}
+        status={!paid && <SaleBadge sale={sale} />}
         meta={[
           sale.customer ? <EntityLink href={`/customers/${sale.customer.id}`}>{sale.customer.display_name}</EntityLink> : "Walk-in customer",
           sale.customer && <ContactButtons name={sale.customer.display_name} phone={sale.customer.phone} whatsapp={sale.customer.whatsapp} />,
@@ -67,6 +72,7 @@ function SaleView({ sale }: { sale: Sale }) {
       />
       <StatusStrip
         {...standing(sale)}
+        stamp={paid && <Stamp label="Paid" date={paidOn(sale.payments)} />}
         figures={[
           { label: "Total", value: rupees(sale.total) },
           { label: "Paid so far", value: rupees(sale.paid) },
@@ -193,7 +199,7 @@ export function SalePage() {
   const { id } = useParams();
   const sale = useQuery({ queryKey: ["sales", id], queryFn: () => api.get<Sale>(`/sales/${id}`) });
   return (
-    <QueryView query={sale} label="Loading the sale…">
+    <QueryView query={sale} label="Loading the sale…" skeleton={<DetailSkeleton label="Loading the sale…" />}>
       {(data) => <SaleView sale={data} />}
     </QueryView>
   );

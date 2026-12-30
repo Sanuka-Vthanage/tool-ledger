@@ -16,6 +16,7 @@ import { PersonField } from "@/components/app/PersonField";
 import { QueryView } from "@/components/app/QueryView";
 import { ReferenceField } from "@/components/app/ReferenceField";
 import { Section } from "@/components/app/Section";
+import { FormSkeleton } from "@/components/app/Skeletons";
 import { StepPanel, Stepper } from "@/components/app/Stepper";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ import type { Item, Rental } from "@/lib/types";
 
 const schema = z
   .object({
-    customer_id: z.number().nullable().refine((id): boolean => id !== null, "Choose a customer."),
+    customer_id: z.string().nullable().refine((id): boolean => id !== null, "Choose a customer."),
     rented_out_at: z.string().min(1, "Enter when the tools go out."),
     due_at: z.string(),
     taken_by: text(120),
@@ -64,7 +65,7 @@ function RentalForm({ items }: { items: Item[] }) {
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      customer_id: Number(params.get("customer")) || null,
+      customer_id: params.get("customer"),
       rented_out_at: startedAt,
       due_at: "",
       taken_by: "",
@@ -80,7 +81,7 @@ function RentalForm({ items }: { items: Item[] }) {
   const errors = form.formState.errors;
   const [customerId, tools, goods, deposit, depositMethod] = useWatch({ control: form.control, name: ["customer_id", "items", "sale_lines", "deposit_amount", "deposit_method"] });
   const byId = new Map(items.map((item) => [item.id, item]));
-  const suggested = tools.reduce((sum, line) => sum + (toCents(byId.get(line.item_id ?? 0)?.deposit_amount) ?? 0) * (Number.parseInt(line.quantity, 10) || 0), 0);
+  const suggested = tools.reduce((sum, line) => sum + (toCents(byId.get(line.item_id ?? "")?.deposit_amount) ?? 0) * (Number.parseInt(line.quantity, 10) || 0), 0);
 
   // The customer's usual site is filled in when they are chosen, unless an address was typed by hand.
   const filled = useRef("");
@@ -267,11 +268,11 @@ function RentalForm({ items }: { items: Item[] }) {
 }
 
 /** Everything typed so far, each part with a way back to change it. */
-function Review({ values, startedAt, customer, byId, onEdit }: { values: Values; startedAt: string; customer?: string; byId: Map<number, Item>; onEdit: (step: number) => void }) {
+function Review({ values, startedAt, customer, byId, onEdit }: { values: Values; startedAt: string; customer?: string; byId: Map<string, Item>; onEdit: (step: number) => void }) {
   const lines = (rows: Line[], kind: LineKind) => (
     <ul className="space-y-1">
       {rows.map((line, i) => {
-        const item = byId.get(line.item_id ?? 0);
+        const item = byId.get(line.item_id ?? "");
         return (
           <li key={i} className="flex justify-between gap-4">
             <span className="min-w-0">
@@ -331,7 +332,7 @@ export function NewRentalPage() {
   return (
     <>
       <PageHeader title="New rental" description="Choose the customer and the tools going out." />
-      <QueryView query={items} label="Loading items…">
+      <QueryView query={items} label="Loading items…" skeleton={<FormSkeleton label="Loading items…" />}>
         {(data) => <RentalForm items={data} />}
       </QueryView>
     </>

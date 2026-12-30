@@ -25,6 +25,7 @@ const schema = z.object({
   rent_monthly_rate: money,
   deposit_amount: money,
   stock_on_hand: z.string().trim().regex(/^\d{0,6}$/, "Enter a whole number, 0 or more."),
+  low_stock_level: z.string().trim().regex(/^\d{1,6}$/, "Enter a whole number, 0 or more."),
   can_sell: z.boolean(),
   can_rent: z.boolean(),
   active: z.boolean(),
@@ -38,7 +39,7 @@ const PRICES = {
 } as const;
 
 const STEPS: StepDef<Values>[] = [
-  { label: "Item and stock", fields: ["name", "sku", "description", "stock_on_hand", "active"] },
+  { label: "Item and stock", fields: ["name", "sku", "description", "stock_on_hand", "low_stock_level", "active"] },
   { label: "Selling", fields: ["can_sell", ...PRICES.can_sell] },
   { label: "Renting", fields: ["can_rent", ...PRICES.can_rent] },
 ];
@@ -58,6 +59,7 @@ export function ItemDialog({ item, name = "", onClose, onSaved }: { item?: Item;
       rent_monthly_rate: item?.rent_monthly_rate ?? "",
       deposit_amount: item?.deposit_amount ?? "",
       stock_on_hand: "",
+      low_stock_level: String(item?.low_stock_level ?? 5),
       can_sell: item?.can_sell ?? true,
       can_rent: item?.can_rent ?? true,
       active: item?.active ?? true,
@@ -141,6 +143,9 @@ export function ItemDialog({ item, name = "", onClose, onSaved }: { item?: Item;
                 <Input {...control("item-stock", errors.stock_on_hand?.message)} {...form.register("stock_on_hand")} inputMode="numeric" placeholder="0" />
               </Field>
             )}
+            <Field id="item-low" label="Low stock level" hint="For goods you sell: listed as running low at this many or fewer." error={errors.low_stock_level?.message}>
+              <Input {...control("item-low", errors.low_stock_level?.message)} {...form.register("low_stock_level")} inputMode="numeric" />
+            </Field>
           </FormSection>
         </>
       )}

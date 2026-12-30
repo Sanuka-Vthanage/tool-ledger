@@ -8,6 +8,9 @@ const PASSWORD = "test-pass-123";
 const SHOTS = process.env.SHOTS;
 let page: Page;
 const problems: string[] = [];
+/** Addresses of the records made along the way: their ids are random. */
+const made = { sale: "", rental: "", customer: "", item: "" };
+const address = () => new URL(page.url()).pathname;
 
 async function newPage(browser: Browser): Promise<Page> {
   const next = await (await browser.newContext()).newPage();
@@ -114,7 +117,8 @@ test("a credit sale is made and paid in two parts, one of which is voided", asyn
   await expect(page.getByText("Choose a customer for a credit sale.")).toBeVisible();
   await choose(page.getByLabel("Customer", { exact: true }), /Nimal Perera/);
   await page.getByRole("button", { name: "Save sale" }).click();
-  await expect(page).toHaveURL(/\/sales\/\d+$/);
+  await expect(page).toHaveURL(/\/sales\/[A-Za-z0-9]{16}$/);
+  made.sale = address();
   await expect(figure("Totals", "Owed")).toHaveText("Rs. 1,400.00");
 
   const pay = async (amount: string) => {
@@ -162,7 +166,8 @@ test("a rental goes out with goods and a deposit", async () => {
   await expect(figure("Summary", "Rent per day")).toHaveText("Rs. 3,000.00");
   await next();
   await page.getByRole("button", { name: "Start rental" }).click();
-  await expect(page).toHaveURL(/\/rentals\/\d+$/);
+  await expect(page).toHaveURL(/\/rentals\/[A-Za-z0-9]{16}$/);
+  made.rental = address();
   await expect(page.getByText("8 Jan 2026, 09:00", { exact: true })).toBeVisible();
   await expect(page.getByText("5 Jan 2026, 09:00").first()).toBeVisible();
   await expect(figure("Bill", "Owed")).toHaveText("Rs. 300.00");
@@ -180,7 +185,8 @@ test("the dashboard shows it as overdue", async () => {
 test("one tool comes back, then the rest is returned and paid", async () => {
   await page.goto("/rentals?status=overdue");
   await page.getByRole("table").getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/rentals\/\d+$/);
+  await expect(page).toHaveURL(/\/rentals\/[A-Za-z0-9]{16}$/);
+  made.rental = address();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Return without payment" }).click();
   await dialog().getByLabel("Quantity").fill("3");
@@ -218,7 +224,7 @@ test("invoices show the shop, the lines and the balance", async () => {
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
   await page.emulateMedia({ media: "screen" });
-  await page.goto("/sales/1/print");
+  await page.goto(`${made.sale}/print`);
   await expect(page.getByText("Cutting disc")).toBeVisible();
 });
 
@@ -226,11 +232,35 @@ test("stock changes are listed on the item", async () => {
   await page.goto("/inventory");
   await page.getByRole("link", { name: "Cutting disc" }).click();
   await expect(page.getByRole("heading", { name: "Cutting disc", level: 1 })).toBeVisible();
+  made.item = address();
   await page.getByRole("button", { name: "Adjust stock" }).click();
   await expect(dialog()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog()).toBeHidden();
   expect(await page.getByRole("row").count()).toBeGreaterThan(2);
+});
+
+test("the owner changes the shop details, and invoices show them", async () => {
+  await page.goto("/settings");
+  await expect(page.getByLabel("Shop name")).toHaveValue("Test Hardware");
+  await expect(page.getByRole("button", { name: "Save shop details" })).toBeDisabled();
+  await page.getByLabel("Shop name").fill("");
+  await page.getByRole("button", { name: "Save shop details" }).click();
+  await expect(page.getByText("Enter the shop's name.")).toBeVisible();
+  await page.getByLabel("Shop name").fill("Perera Tools");
+  await page.getByRole("button", { name: "Save shop details" }).click();
+  await expect(page.getByText("Shop details saved.").first()).toBeVisible();
+  await page.goto(`${made.sale}/print`);
+  await expect(page.getByText("Perera Tools")).toBeVisible();
+});
+
+test("backups say when the server is not set up for them", async () => {
+  await page.goto("/settings?drive=failed");
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await expect(page.getByText("Google Drive is not set up on the server yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Google Drive" })).toHaveCount(0);
+  await expect(page.getByText("Google Drive could not be connected. Try again.").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
 });
 
 test("each role sees only its own pages", async ({ browser }) => {
@@ -254,7 +284,37 @@ test("each role sees only its own pages", async ({ browser }) => {
   }
 });
 
-const PAGES = ["/", "/rentals", "/rentals/new", "/rentals/1", "/sales", "/sales/new", "/sales/1", "/customers", "/customers/1", "/inventory", "/inventory/1", "/staff", "/rentals/1/print", "/sales/1/print"];
+test("old numbered addresses are not found", async () => {
+  await page.goto("/customers");
+  await page.getByRole("link", { name: /Nimal Perera/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Nimal Perera", level: 1 })).toBeVisible();
+  made.customer = address();
+  for (const path of ["/rentals/1", "/sales/1", "/customers/1", "/inventory/1"]) {
+    await page.goto(path);
+    await expect(page.getByText("This record does not exist, or the address is wrong.")).toBeVisible();
+  }
+});
+
+test("when the session ends, signing in returns to the same page", async ({ browser }) => {
+  const staff = await newPage(browser);
+  await signIn(staff, "cass");
+  await expect(staff.getByText("Welcome back, ").first()).toBeVisible();
+  await staff.goto("/inventory?q=disc");
+  await expect(staff.getByRole("link", { name: "Cutting disc" })).toBeVisible();
+  await staff.request.post("/api/v1/auth/logout", { headers: { "X-Requested-With": "ToolLedger" } });
+  await staff.locator("[data-sidebar=menu]").getByRole("link", { name: /^Sales/ }).click();
+  await expect(staff.getByText("Your session has ended. Please sign in again.").first()).toBeVisible();
+  await staff.getByLabel("Username").fill("cass");
+  await staff.getByLabel("Password", { exact: true }).fill("wrong");
+  await staff.getByRole("button", { name: "Sign in" }).click();
+  await expect(staff.getByRole("alert").filter({ hasText: "do not match" })).toBeVisible();
+  await staff.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await staff.getByRole("button", { name: "Sign in" }).click();
+  await expect(staff).toHaveURL(/\/sales$/);
+  await staff.context().close();
+});
+
+const pages = () => ["/", "/rentals", "/rentals/new", made.rental, "/sales", "/sales/new", made.sale, "/customers", made.customer, "/inventory", made.item, "/staff", "/settings", `${made.rental}/print`, `${made.sale}/print`];
 
 for (const theme of ["light", "dark"] as const)
   for (const size of ["desktop", "phone"] as const)
@@ -263,7 +323,7 @@ for (const theme of ["light", "dark"] as const)
       await page.setViewportSize(size === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       const failures: string[] = [];
-      for (const path of PAGES) {
+      for (const path of pages()) {
         await page.goto(path);
         await expect(page.locator("h1").first()).toBeVisible();
         await expect(page.locator("[data-slot=skeleton]")).toHaveCount(0);

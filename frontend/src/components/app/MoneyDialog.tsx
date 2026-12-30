@@ -48,7 +48,7 @@ export function MoneyDialog({
   withMethod?: boolean;
   personLabel?: string;
   /** Whose earlier names are suggested. */
-  customerId?: number;
+  customerId?: string;
   onClose: () => void;
 }) {
   const [problem, setProblem] = useState("");

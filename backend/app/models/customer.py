@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 
 from app.extensions import db
+from app.models.public_id import PublicIdMixin
 
 
-class Customer(db.Model):
+class Customer(PublicIdMixin, db.Model):
     __tablename__ = "customers"
 
     TITLES = ("Mr.", "Mrs.", "Miss", "Ms.", "Dr.", "Eng.", "Rev.", "Other")

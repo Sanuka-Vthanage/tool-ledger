@@ -4,7 +4,7 @@ import { createBrowserRouter, Navigate, Outlet, useLocation, useRouteError } fro
 import { useCan, useSession, type Area } from "@/app/session";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Link } from "@/components/app/Link";
-import { LogoMark } from "@/components/app/Logo";
+import { LogoLoader, LogoMark } from "@/components/app/Logo";
 import { Button } from "@/components/ui/button";
 import { SetupPage } from "@/features/auth/SetupPage";
 import { SignInPage } from "@/features/auth/SignInPage";
@@ -26,6 +26,7 @@ const CustomerPage = page(() => import("@/features/customers/CustomerPage"), "Cu
 const InventoryPage = page(() => import("@/features/inventory/InventoryPage"), "InventoryPage");
 const ItemPage = page(() => import("@/features/inventory/ItemPage"), "ItemPage");
 const StaffPage = page(() => import("@/features/staff/StaffPage"), "StaffPage");
+const SettingsPage = page(() => import("@/features/settings/SettingsPage"), "SettingsPage");
 const PrintSalePage = page(() => import("@/features/print/PrintPages"), "PrintSalePage");
 const PrintRentalPage = page(() => import("@/features/print/PrintPages"), "PrintRentalPage");
 
@@ -33,11 +34,13 @@ function Splash({ children }: { children?: ReactNode }) {
   return (
     <main className="grid min-h-svh place-items-center p-6 text-center">
       <div className="flex max-w-sm flex-col items-center gap-4">
-        <LogoMark className={children ? "size-10" : "size-10 animate-pulse"} />
-        {children ?? (
-          <p role="status" className="sr-only">
-            Loading ToolLedger…
-          </p>
+        {children ? (
+          <>
+            <LogoMark className="size-10 rounded-xl" />
+            {children}
+          </>
+        ) : (
+          <LogoLoader label="Loading ToolLedger…" />
         )}
       </div>
     </main>
@@ -131,6 +134,7 @@ export const router = createBrowserRouter([
                 { path: "/inventory", Component: InventoryPage },
                 { path: "/inventory/:id", Component: ItemPage },
               ]),
+              { path: "/settings", Component: SettingsPage },
               area("staff", [{ path: "/staff", Component: StaffPage }]),
               { path: "*", Component: NotFound },
             ],

@@ -1,7 +1,8 @@
 from flask import Blueprint, abort, jsonify
-from flask_login import current_user, login_user
+from flask_login import current_user
 
 from app.api import serializers
+from app.api.auth import start_session
 from app.api.parsing import Body
 from app.extensions import db
 from app.models.user import User
@@ -51,5 +52,5 @@ def reset_password(user_id):
     is_self = user_id == current_user.id
     user = users.reset_password(user_id, password=Body().secret("password"), created_by_id=current_user.id)
     if is_self:
-        login_user(user)  # A new password ends old sessions; keep this one.
+        return start_session(user)  # A new password ends every session; open one here again.
     return jsonify(serializers.user(user))

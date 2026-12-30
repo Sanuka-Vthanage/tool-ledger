@@ -85,7 +85,7 @@ def api_app(empty_app):
             created_by_id=owner.id,
         )
         empty_app.ids = SimpleNamespace(
-            customer=customer.id, item=drill.id, rental=rental.id, line=rental.items[0].id, owner=owner.id
+            customer=customer.public_id, item=drill.public_id, rental=rental.public_id, rental_pk=rental.id, line=rental.items[0].id, owner=owner.id
         )
     return empty_app
 

@@ -8,6 +8,9 @@ from .rental_sale_line import RentalSaleLine
 from .rental_events import Payment, RentalReturn, RentalReturnLine
 from .invoice import InvoiceCounter
 from .audit import AuditLog
+from .session import LoginAttempt, UserSession
+from .shop import ShopDetails
+from .backup import BackupLink, BackupRun
 
 __all__ = [
     "User",
@@ -24,4 +27,9 @@ __all__ = [
     "Payment",
     "InvoiceCounter",
     "AuditLog",
+    "UserSession",
+    "LoginAttempt",
+    "ShopDetails",
+    "BackupLink",
+    "BackupRun",
 ]

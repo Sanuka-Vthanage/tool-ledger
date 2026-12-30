@@ -5,10 +5,12 @@ from decimal import Decimal, InvalidOperation
 
 from flask import request
 
+from app.api.records import by_public_id
 from app.services.invoices import COLOMBO
 
 MAX_MONEY = Decimal("9999999999.99")
 MAX_INT = 1_000_000
+MAX_ID = 2**31 - 1
 PAYMENT_METHODS = ("cash", "card", "bank")
 SALE_METHODS = PAYMENT_METHODS + ("credit",)
 
@@ -42,6 +44,9 @@ class Body:
             self.fail(field, "This must be text.")
             return None
         value = (value or "").strip()
+        if "\x00" in value:
+            self.fail(field, "This contains a character that cannot be saved.")
+            return None
         if not value:
             if required:
                 self.fail(field, "This is required.")
@@ -83,9 +88,22 @@ class Body:
             return default
         if minimum is not None and number < minimum:
             self.fail(field, f"Enter {minimum} or more.")
-        elif abs(number) > MAX_INT and not field.endswith("_id"):
+        elif abs(number) > (MAX_ID if field.endswith("_id") else MAX_INT):
             self.fail(field, "That number is too large.")
         return number
+
+    def record(self, field, model, *, required=True):
+        """The internal id of the record whose public id was sent."""
+        value = self.data.get(field)
+        if value is None or value == "":
+            if required:
+                self.fail(field, "This is required.")
+            return None
+        row = by_public_id(model, value)
+        if row is None:
+            self.fail(field, f"{model.__name__} not found.")
+            return None
+        return row.id
 
     def money(self, field, *, required=False, default=None, positive=False):
         value = self.data.get(field)
@@ -160,7 +178,7 @@ class Body:
 
 def paging():
     """(page, page_size) from the query string, kept within limits."""
-    page = max(1, request.args.get("page", 1, type=int))
+    page = min(MAX_INT, max(1, request.args.get("page", 1, type=int)))
     size = min(100, max(1, request.args.get("page_size", 25, type=int)))
     return page, size
 

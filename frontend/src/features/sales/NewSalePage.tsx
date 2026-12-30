@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { ReferenceField } from "@/components/app/ReferenceField";
 import { Section } from "@/components/app/Section";
+import { FormSkeleton } from "@/components/app/Skeletons";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ import type { Item, Sale } from "@/lib/types";
 
 const schema = z
   .object({
-    customer_id: z.number().nullable(),
+    customer_id: z.string().nullable(),
     items: z.array(lineSchema).min(1, "Add at least one item."),
     payment_method: z.enum(["cash", "card", "bank", "credit"]),
     reference: text(100),
@@ -45,7 +46,7 @@ function SaleForm({ items }: { items: Item[] }) {
   const [problem, setProblem] = useState("");
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { customer_id: Number(params.get("customer")) || null, items: [emptyLine()], payment_method: "cash", reference: "", discount: "", note: "" },
+    defaultValues: { customer_id: params.get("customer"), items: [emptyLine()], payment_method: "cash", reference: "", discount: "", note: "" },
   });
   const errors = form.formState.errors;
   const [lines, discount, method] = useWatch({ control: form.control, name: ["items", "discount", "payment_method"] });
@@ -138,7 +139,7 @@ export function NewSalePage() {
   return (
     <>
       <PageHeader title="New sale" description="Choose the items and how the customer pays." />
-      <QueryView query={items} label="Loading items…">
+      <QueryView query={items} label="Loading items…" skeleton={<FormSkeleton label="Loading items…" />}>
         {(data) => <SaleForm items={data} />}
       </QueryView>
     </>

@@ -1,11 +1,12 @@
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export type PickerOption = { value: number; label: string; sub?: string; right?: string; disabled?: boolean };
+export type PickerOption = { value: string; label: string; sub?: string; right?: string; disabled?: boolean };
 
 const SHOWN = 50;
 
@@ -23,11 +24,12 @@ export function Picker({
   label,
   clearLabel,
   create,
+  problem,
 }: {
   id: string;
   options: PickerOption[];
-  value: number | null;
-  onChange: (value: number | null) => void;
+  value: string | null;
+  onChange: (value: string | null) => void;
   placeholder: string;
   searchLabel: string;
   empty?: string;
@@ -39,6 +41,8 @@ export function Picker({
   clearLabel?: string;
   /** Adds a last choice that makes a new record. */
   create?: { label: string; onSelect: (typed: string) => void };
+  /** The list could not be loaded: what went wrong, and a way to try again. */
+  problem?: { message: string; retry: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -51,7 +55,7 @@ export function Picker({
     });
   }, [options, typed]);
 
-  const pick = (next: number | null) => {
+  const pick = (next: string | null) => {
     onChange(next);
     setOpen(false);
   };
@@ -79,7 +83,17 @@ export function Picker({
         <Command shouldFilter={false} label={searchLabel}>
           <CommandInput value={typed} onValueChange={setTyped} placeholder={searchLabel} aria-label={searchLabel} />
           <CommandList>
-            {matches.length === 0 && <CommandEmpty>{empty}</CommandEmpty>}
+            {problem && (
+              <div className="grid justify-items-start gap-2 p-2.5 text-sm">
+                <p role="alert" className="text-destructive">
+                  {problem.message}
+                </p>
+                <Button type="button" variant="outline" size="sm" onClick={problem.retry}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            {!problem && matches.length === 0 && <CommandEmpty>{empty}</CommandEmpty>}
             {clearLabel && !typed && (
               <CommandItem value="none" onSelect={() => pick(null)}>
                 <span className="flex-1">{clearLabel}</span>
@@ -87,7 +101,7 @@ export function Picker({
               </CommandItem>
             )}
             {matches.slice(0, SHOWN).map((option) => (
-              <CommandItem key={option.value} value={String(option.value)} disabled={option.disabled} onSelect={() => pick(option.value)}>
+              <CommandItem key={option.value} value={option.value} disabled={option.disabled} onSelect={() => pick(option.value)}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{option.label}</span>
                   {option.sub && <span className="block truncate text-xs text-muted-foreground">{option.sub}</span>}

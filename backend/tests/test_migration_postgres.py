@@ -309,3 +309,21 @@ def test_postgres_migration_extends_customers_and_rental_sale_lines():
     assert name_nullable == "YES"
     assert {"id", "rental_id", "item_id", "qty", "unit_price", "line_total", "voided", "void_reason"} <= columns
     assert "allocation_group_id" in payment_columns
+
+    tables = ("customers", "items", "rentals")
+    with engine.connect() as connection:
+        ids = [connection.execute(text(f"SELECT public_id FROM {table}")).scalar_one() for table in tables]
+    assert all(len(value) == 16 and value.isalnum() for value in ids) and len(set(ids)) == 3
+
+    flask_db("downgrade", "e6a1c9b2d7f5")
+    with engine.connect() as connection:
+        left = connection.execute(
+            text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND (column_name = 'public_id' OR table_name = 'user_sessions')"
+            )
+        ).scalar_one()
+        assert left == 0
+        assert connection.execute(text("SELECT name FROM customers WHERE id = 1")).scalar_one() == "Migration Customer"
+    flask_db("upgrade", "head")
+    flask_db("check")

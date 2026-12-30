@@ -7,10 +7,10 @@ import { ErrorMessage, LoadingState } from "@/components/app/Feedback";
 import { Button } from "@/components/ui/button";
 import { ApiError, messageOf } from "@/lib/api";
 
-/** Shows a query's data, or a skeleton while it loads, or what went wrong with a way to try again. */
-export function QueryView<T>({ query, label, rows = 6, children }: { query: UseQueryResult<T>; label: string; rows?: number; children: (data: T) => ReactNode }) {
+/** Shows a query's data, or a skeleton while it loads (`skeleton`, or plain rows), or what went wrong with a way to try again. */
+export function QueryView<T>({ query, label, rows = 6, skeleton, children }: { query: UseQueryResult<T>; label: string; rows?: number; skeleton?: ReactNode; children: (data: T) => ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
-  if (query.isPending) return <LoadingState label={label} rows={rows} />;
+  if (query.isPending) return skeleton ?? <LoadingState label={label} rows={rows} />;
   if (query.error instanceof ApiError && query.error.status === 404) {
     return (
       <EmptyState icon={SearchX} title="Not found">

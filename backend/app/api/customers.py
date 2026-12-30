@@ -1,10 +1,10 @@
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, jsonify, request
 from flask_login import current_user
 
 from app.api import serializers
 from app.api.parsing import Body
 from app.api.serializers import money, when
-from app.extensions import db
+from app.api.records import find
 from app.models.customer import Customer
 from app.services.auth import roles_required
 from app.services.customers import create_customer, get_customer_profile, get_people, search_customers, update_customer
@@ -54,24 +54,23 @@ def create():
     return jsonify(_with_warnings(*create_customer(**_fields()))), 201
 
 
-@bp.put("/<int:customer_id>")
+@bp.put("/<public_id>")
 @roles_required("cashier", "rental_clerk")
-def update(customer_id):
-    db.session.get(Customer, customer_id) or abort(404)
+def update(public_id):
+    customer_id = find(Customer, public_id).id
     return jsonify(_with_warnings(*update_customer(customer_id, **_fields())))
 
 
-@bp.get("/<int:customer_id>/people")
+@bp.get("/<public_id>/people")
 @roles_required("cashier", "rental_clerk")
-def people(customer_id):
-    db.session.get(Customer, customer_id) or abort(404)
-    return jsonify(get_people(customer_id))
+def people(public_id):
+    return jsonify(get_people(find(Customer, public_id).id))
 
 
-@bp.get("/<int:customer_id>")
+@bp.get("/<public_id>")
 @roles_required("cashier", "rental_clerk")
-def profile(customer_id):
-    db.session.get(Customer, customer_id) or abort(404)
+def profile(public_id):
+    customer_id = find(Customer, public_id).id
     # Money totals are for the owner only, so they are left out of the response for everyone else.
     show_money = current_user.role == "owner"
     data = get_customer_profile(customer_id, show_financials=show_money)
@@ -90,7 +89,7 @@ def profile(customer_id):
             "last_activity": when(data["last_activity"]),
             "active_rentals": [
                 {
-                    "id": rental.id,
+                    "id": rental.public_id,
                     "invoice_no": rental.invoice_no,
                     "status": summary["status"],
                     "overdue": summary["overdue"],
@@ -103,7 +102,7 @@ def profile(customer_id):
             ],
             "credit_sales": [
                 {
-                    "id": sale.id,
+                    "id": sale.public_id,
                     "invoice_no": sale.invoice_no,
                     "created_at": when(sale.created_at),
                     "total": money(balance["total"]),
@@ -116,7 +115,7 @@ def profile(customer_id):
                 [
                     {
                         "kind": "rental",
-                        "id": rental.id,
+                        "id": rental.public_id,
                         "invoice_no": rental.invoice_no,
                         "at": when(rental.created_at),
                         "status": summary["status"],
@@ -127,7 +126,7 @@ def profile(customer_id):
                 + [
                     {
                         "kind": "sale",
-                        "id": sale.id,
+                        "id": sale.public_id,
                         "invoice_no": sale.invoice_no,
                         "at": when(sale.created_at),
                         "status": sale.status,

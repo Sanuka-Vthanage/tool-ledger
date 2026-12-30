@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { EntityLink } from "@/components/app/EntityCell";
 import { QueryView } from "@/components/app/QueryView";
 import { FactList, Section } from "@/components/app/Section";
+import { DetailSkeleton } from "@/components/app/Skeletons";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdjustDialog } from "@/features/inventory/AdjustDialog";
@@ -104,7 +105,7 @@ export function ItemPage() {
   const [dialog, setDialog] = useState<"edit" | "adjust">();
   const item = useQuery({ queryKey: ["items", id], queryFn: () => api.get<Item>(`/items/${id}`) });
   return (
-    <QueryView query={item} label="Loading the item…">
+    <QueryView query={item} label="Loading the item…" skeleton={<DetailSkeleton label="Loading the item…" />}>
       {(data) => (
         <>
           <DetailHeader
@@ -131,7 +132,7 @@ export function ItemPage() {
             <div className="grid min-w-0 gap-6 lg:order-last">
               <Section title="On the shelf">
                 <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", data.active && data.stock_on_hand === 0 && "text-warning-foreground")}>{data.stock_on_hand}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Tools out on rentals are not counted.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Tools out on rentals are not counted.{data.can_sell && ` Listed as running low at ${data.low_stock_level} or fewer.`}</p>
               </Section>
               <Section title="Selling">
                 {data.can_sell ? <FactList items={[["Sale price", rupees(data.sale_price)]]} /> : <p className="text-muted-foreground">Not for sale.</p>}

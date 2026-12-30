@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { TableSkeleton } from "@/components/app/Skeletons";
 import { StatGrid } from "@/components/app/StatGrid";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -23,13 +24,17 @@ import { useItems } from "@/lib/queries";
 import type { Item } from "@/lib/types";
 
 type Column = "name" | "stock" | "sale" | "daily";
-type Show = "active" | "out" | "inactive" | "all";
+type Show = "active" | "low" | "out" | "inactive" | "all";
 
 const sortValue = (item: Item, column: Column) =>
   column === "name" ? item.name : column === "stock" ? item.stock_on_hand : column === "sale" ? toCents(item.sale_price) : toCents(item.rent_daily_rate);
 
+/** For sale and at or below its own level. The dashboard lists the same items. */
+const isLow = (item: Item): boolean => item.active && item.can_sell && item.stock_on_hand <= item.low_stock_level;
+
 const SHOW: Record<Show, (item: Item) => boolean> = {
   active: (item) => item.active,
+  low: isLow,
   out: (item) => item.active && item.stock_on_hand === 0,
   inactive: (item) => !item.active,
   all: () => true,
@@ -38,6 +43,7 @@ const SHOW: Record<Show, (item: Item) => boolean> = {
 export function StockBadge({ item }: { item: Item }) {
   if (!item.active) return <StatusBadge tone="muted">Inactive</StatusBadge>;
   if (item.stock_on_hand === 0) return <StatusBadge tone="warning">None in stock</StatusBadge>;
+  if (isLow(item)) return <StatusBadge tone="warning">Running low</StatusBadge>;
   return <StatusBadge tone="success">In stock</StatusBadge>;
 }
 
@@ -137,6 +143,7 @@ export function InventoryPage() {
   }, [items.data, q, show]);
   const count = (test: (item: Item) => boolean) => items.data?.filter(test).length;
   const none = count(SHOW.out) ?? 0;
+  const low = count(SHOW.low) ?? 0;
   const add = (
     <Button onClick={() => setDialog({ kind: "new" })}>
       <Plus aria-hidden /> Add item
@@ -147,8 +154,10 @@ export function InventoryPage() {
     <>
       <PageHeader title="Inventory" description="Everything you sell and rent out, with what is on the shelf now." actions={can("editStock") && add} />
       <StatGrid
+        loading={items.isPending}
         items={[
           { label: "Active items", value: count(SHOW.active) ?? "—" },
+          { label: "Running low", value: items.data ? low : "—", tone: low > 0 ? "warning" : "default" },
           { label: "None in stock", value: items.data ? none : "—", tone: none > 0 ? "warning" : "default" },
           { label: "For sale", value: count((item) => item.active && item.can_sell) ?? "—" },
           { label: "For rent", value: count((item) => item.active && item.can_rent) ?? "—" },
@@ -162,13 +171,14 @@ export function InventoryPage() {
           onChange={setShow}
           options={[
             { value: "active", label: "Active", count: count(SHOW.active) },
+            { value: "low", label: "Running low", count: count(SHOW.low) },
             { value: "out", label: "None in stock", count: count(SHOW.out) },
             { value: "inactive", label: "Inactive", count: count(SHOW.inactive) },
             { value: "all", label: "All", count: count(SHOW.all) },
           ]}
         />
       </Toolbar>
-      <QueryView query={items} label="Loading items…">
+      <QueryView query={items} label="Loading items…" skeleton={<TableSkeleton label="Loading items…" />}>
         {(all) =>
           all.length === 0 ? (
             <EmptyState icon={Package} title="No items yet" action={can("editStock") && add}>

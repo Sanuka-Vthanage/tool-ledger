@@ -14,6 +14,7 @@ import { PasswordInput } from "@/features/auth/PasswordInput";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { api, messageOf } from "@/lib/api";
 import { control } from "@/lib/forms";
+import { toast } from "@/lib/toast";
 import type { User } from "@/lib/types";
 
 const schema = z.object({
@@ -32,7 +33,11 @@ export function SignInPage() {
   const errors = form.formState.errors;
   const signIn = useMutation({
     mutationFn: (values: z.infer<typeof schema>) => api.post<User>("/auth/login", values),
-    onSuccess: signedIn,
+    meta: { errors: "inline" },
+    onSuccess: (who) => {
+      signedIn(who);
+      toast.success(`Welcome back, ${who.full_name}.`);
+    },
     onError: () => {
       form.resetField("password");
       form.setFocus("password");

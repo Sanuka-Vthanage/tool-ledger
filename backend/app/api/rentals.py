@@ -5,7 +5,10 @@ from flask_login import current_user
 
 from app.api import serializers
 from app.api.parsing import PAYMENT_METHODS, Body, page_of
+from app.api.records import find
 from app.extensions import db
+from app.models.customer import Customer
+from app.models.item import Item
 from app.models.rental import Rental
 from app.models.rental_events import Payment, RentalReturn
 from app.models.rental_sale_line import RentalSaleLine
@@ -32,10 +35,6 @@ CONDITIONS = (RentalReturn.CONDITION_OK, RentalReturn.CONDITION_DAMAGED, RentalR
 def _answer(rental_id, status=200):
     db.session.expire_all()
     return jsonify(serializers.rental(db.session.get(Rental, rental_id), current_user)), status
-
-
-def _rental(rental_id):
-    return db.session.get(Rental, rental_id) or abort(404)
 
 
 def _return_lines(body, *, required):
@@ -74,7 +73,7 @@ def list_rentals():
 @roles_required("rental_clerk")
 def create():
     body = Body()
-    customer_id = body.integer("customer_id")
+    customer_id = body.record("customer_id", Customer)
     rented_out_at = body.when("rented_out_at")
     due_at = body.when("due_at")
     note = body.text("note", max_length=255)
@@ -84,12 +83,12 @@ def create():
     deposit_reference = body.reference("deposit_reference")
     taken_by = body.text("taken_by", max_length=120)
     items = [
-        {"item_id": row.integer("item_id"), "quantity": row.integer("quantity", minimum=1)}
+        {"item_id": row.record("item_id", Item), "quantity": row.integer("quantity", minimum=1)}
         for row in body.rows("items", required=True)
     ]
     sale_lines = [
         {
-            "item_id": row.integer("item_id"),
+            "item_id": row.record("item_id", Item),
             "quantity": row.integer("quantity", minimum=1),
             "unit_price": row.money("unit_price"),
         }
@@ -115,18 +114,19 @@ def create():
     return _answer(rental.id, 201)
 
 
-@bp.get("/rentals/<int:rental_id>")
+@bp.get("/rentals/<public_id>")
 @roles_required("rental_clerk")
-def detail(rental_id):
-    _rental(rental_id)
+def detail(public_id):
+    rental_id = find(Rental, public_id).id
     return _answer(rental_id)
 
 
-@bp.post("/rentals/<int:rental_id>/activity")
+@bp.post("/rentals/<public_id>/activity")
 @roles_required("rental_clerk")
-def activity(rental_id):
+def activity(public_id):
     """A return and a payment in one step: both are saved, or neither."""
-    rental = _rental(rental_id)
+    rental = find(Rental, public_id)
+    rental_id = rental.id
     body = Body()
     lines = _return_lines(body, required=False)
     returned_at = body.when("returned_at")
@@ -153,10 +153,11 @@ def activity(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/returns")
+@bp.post("/rentals/<public_id>/returns")
 @roles_required("rental_clerk")
-def add_return(rental_id):
-    rental = _rental(rental_id)
+def add_return(public_id):
+    rental = find(Rental, public_id)
+    rental_id = rental.id
     body = Body()
     lines = _return_lines(body, required=True)
     returned_at = body.when("returned_at")
@@ -167,10 +168,11 @@ def add_return(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/payments")
+@bp.post("/rentals/<public_id>/payments")
 @roles_required("rental_clerk")
-def add_payment(rental_id):
-    rental = _rental(rental_id)
+def add_payment(public_id):
+    rental = find(Rental, public_id)
+    rental_id = rental.id
     body = Body()
     amount = body.money("amount", required=True, positive=True)
     method = body.choice("method", PAYMENT_METHODS, default="cash")
@@ -184,11 +186,11 @@ def add_payment(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/refund-credit")
+@bp.post("/rentals/<public_id>/refund-credit")
 @roles_required("rental_clerk")
-def give_back_credit(rental_id):
+def give_back_credit(public_id):
     """The whole credit left once every tool is back; the server knows the amount."""
-    _rental(rental_id)
+    rental_id = find(Rental, public_id).id
     body = Body()
     method = body.choice("method", PAYMENT_METHODS, default="cash")
     note = body.text("note", max_length=1000)
@@ -206,12 +208,12 @@ def give_back_credit(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/sale-lines")
+@bp.post("/rentals/<public_id>/sale-lines")
 @roles_required("rental_clerk")
-def add_sale_line(rental_id):
-    _rental(rental_id)
+def add_sale_line(public_id):
+    rental_id = find(Rental, public_id).id
     body = Body()
-    item_id = body.integer("item_id")
+    item_id = body.record("item_id", Item)
     quantity = body.integer("quantity", minimum=1)
     unit_price = body.money("unit_price")
     body.done()
@@ -221,10 +223,10 @@ def add_sale_line(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/deposits")
+@bp.post("/rentals/<public_id>/deposits")
 @roles_required("rental_clerk")
-def add_deposit(rental_id):
-    _rental(rental_id)
+def add_deposit(public_id):
+    rental_id = find(Rental, public_id).id
     body = Body()
     amount = body.money("amount", required=True, positive=True)
     method = body.choice("method", PAYMENT_METHODS, default="cash")
@@ -244,10 +246,10 @@ def add_deposit(rental_id):
     return _answer(rental_id, 201)
 
 
-@bp.post("/rentals/<int:rental_id>/deposits/settle")
+@bp.post("/rentals/<public_id>/deposits/settle")
 @roles_required("rental_clerk")
-def settle(rental_id):
-    _rental(rental_id)
+def settle(public_id):
+    rental_id = find(Rental, public_id).id
     settle_deposits(rental_id=rental_id, created_by_id=current_user.id)
     return _answer(rental_id)
 

@@ -1,6 +1,11 @@
+from functools import cache
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
 from app.extensions import db
 from app.models.audit import AuditLog
 from app.models.user import User
+from app.services import sessions
 
 MIN_PASSWORD = 8
 
@@ -66,6 +71,18 @@ def setup_needed():
     return db.session.query(User.id).first() is None
 
 
+@cache
+def _no_ones_hash():
+    return generate_password_hash("no one has this password")
+
+
+def authenticate(username, password):
+    """The user with this username and password, or None. A wrong username takes as long as a wrong password."""
+    user = User.query.filter_by(username=username).first()
+    matches = check_password_hash(user.password_hash if user else _no_ones_hash(), password)
+    return user if user is not None and matches and user.active else None
+
+
 def list_users():
     return User.query.order_by(User.active.desc(), User.full_name).all()
 
@@ -99,10 +116,22 @@ def update_user(user_id, *, full_name, role, active, created_by_id):
     user.full_name = full_name
     user.role = role
     user.active = active
+    if not active:
+        sessions.end_all_for_user(user.id)
     _audit(
         "update_user", user, created_by_id, "Account updated",
         f"{before} -> name={full_name}, role={role}, active={active}",
     )
+    db.session.commit()
+    return user
+
+
+def rename_self(user, *, full_name):
+    full_name = (full_name or "").strip()
+    _validate(full_name=full_name, role=user.role)
+    before = user.full_name
+    user.full_name = full_name
+    _audit("rename_self", user, user.id, "Name changed by the user", f"{before} -> {full_name}")
     db.session.commit()
     return user
 
@@ -113,6 +142,7 @@ def reset_password(user_id, *, password, created_by_id):
     if problem:
         raise UserValidationError({"password": problem})
     user.set_password(password)
+    sessions.end_all_for_user(user.id)
     _audit("reset_password", user, created_by_id, "Password reset")
     db.session.commit()
     return user
@@ -125,6 +155,7 @@ def change_own_password(user, *, current_password, new_password):
     if problem:
         raise UserValidationError({"new_password": problem})
     user.set_password(new_password)
+    sessions.end_all_for_user(user.id)
     _audit("change_password", user, user.id, "Password changed by the user")
     db.session.commit()
     return user

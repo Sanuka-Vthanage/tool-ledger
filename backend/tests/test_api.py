@@ -65,7 +65,14 @@ ACCESS = {
     ("PUT", "/users/1"): OWNER,
     ("POST", "/users/1/password"): OWNER,
     ("GET", "/me"): ANYONE,
+    ("PUT", "/me"): ANYONE,
     ("GET", "/shop"): ANYONE,
+    ("PUT", "/shop"): OWNER,
+    ("GET", "/backups"): OWNER,
+    ("POST", "/backups/run"): OWNER,
+    ("POST", "/backups/disconnect"): OWNER,
+    ("POST", "/backups/google/start"): OWNER,
+    ("GET", "/backups/google/callback"): OWNER,
     ("POST", "/auth/password"): ANYONE,
 }
 PUBLIC = {("GET", "/health"), ("GET", "/auth/status"), ("POST", "/auth/setup"), ("POST", "/auth/login"), ("POST", "/auth/logout")}
@@ -336,7 +343,7 @@ def test_rental_create_errors(owner, ids):
     late = {**body, "due_at": (now - timedelta(days=1)).isoformat()}
     assert "due_at" in error_of(owner.call("POST", "/rentals", late))["fields"]
     assert "rented_out_at" in error_of(owner.call("POST", "/rentals", {**body, "rented_out_at": "soon"}))["fields"]
-    assert error_of(owner.call("POST", "/rentals", {**body, "customer_id": 999}))["message"] == "Customer not found."
+    assert error_of(owner.call("POST", "/rentals", {**body, "customer_id": "nobody"}))["message"] == "Customer not found."
 
 
 def test_return_then_pay_then_void(api_app, owner, ids):
@@ -362,7 +369,7 @@ def test_activity_saves_both_or_neither(api_app, owner, ids):
     assert "exceeds balance" in error_of(owner.call("POST", path, {"lines": lines, "amount": "999"}))["message"]
     with api_app.app_context():
         assert RentalReturn.query.count() == 0 and Payment.query.count() == 0
-        assert db.session.get(Rental, ids.rental).status == "active"
+        assert db.session.get(Rental, ids.rental_pk).status == "active"
     rental = owner.send(path, {"lines": lines, "pay_full": True})
     assert rental["totals"]["paid"] == "20.00" and rental["totals"]["status"] == "paid"
 
@@ -423,7 +430,7 @@ def test_sale_item_on_a_rental_and_its_void(owner, ids):
 def test_overdue_rentals_reach_the_dashboard(api_app, owner, ids):
     assert owner.read("/dashboard/overdue-count") == {"count": 0}
     with api_app.app_context():
-        rental = db.session.get(Rental, ids.rental)
+        rental = db.session.get(Rental, ids.rental_pk)
         rental.due_at = datetime.now(timezone.utc) - timedelta(days=1, hours=1)
         db.session.commit()
     board = owner.read("/dashboard")

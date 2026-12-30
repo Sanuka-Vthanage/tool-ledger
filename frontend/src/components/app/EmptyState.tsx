@@ -29,7 +29,10 @@ export function EmptyState({
     >
       {Icon && (
         <span className="relative mb-2 grid size-12 place-items-center" aria-hidden>
-          <span className="absolute inset-0 rounded-full border border-dashed border-foreground/15 motion-safe:animate-[spin_24s_linear_infinite]" />
+          {/* A hex nut, turning slowly. */}
+          <svg viewBox="0 0 48 48" fill="none" className="absolute inset-0 size-full stroke-foreground/20 motion-safe:animate-[spin_24s_linear_infinite]">
+            <path d="M46 24 35 43H13L2 24 13 5h22z" strokeLinejoin="round" strokeDasharray="4 3" />
+          </svg>
           <span className="grid size-9 place-items-center rounded-full border bg-background text-muted-foreground">
             <Icon className="size-4" />
           </span>

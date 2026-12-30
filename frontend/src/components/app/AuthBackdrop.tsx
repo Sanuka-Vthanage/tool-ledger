@@ -1,50 +1,30 @@
 import { useId } from "react";
 
-// The backdrop of the sign-in pages: a faint dot grid that fades out towards the centre so the form sits on a clean
-// surface, and overlapping squares as thin grey outlines that drift slowly (off for reduced motion). Decorative:
-// hidden from assistive technology.
+import { AbstractMotif } from "@/components/app/AbstractMotif";
+import { cn } from "@/lib/utils";
 
-export function AuthBackdrop() {
-  const id = useId().replace(/:/g, "");
-  const dots = `${id}-dots`;
-  const fade = `${id}-fade`;
-  const mask = `${id}-mask`;
+/**
+ * The panel beside the sign-in form: a faint dot grid under the logo's shapes as large thin outlines, which drift slowly
+ * (off for reduced motion). Decorative: hidden from assistive technology.
+ */
+export function AuthBackdrop({ className }: { className?: string }) {
+  const dots = `${useId().replace(/:/g, "")}-dots`;
   return (
-    <svg
-      aria-hidden
-      focusable="false"
-      className="pointer-events-none fixed inset-0 -z-10 size-full"
-      viewBox="0 0 1440 900"
-      preserveAspectRatio="xMidYMid slice"
-    >
-      <defs>
-        <pattern id={dots} width="22" height="22" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r="1.1" className="fill-foreground" fillOpacity="0.13" />
-        </pattern>
-        <radialGradient id={fade} cx="50%" cy="48%" r="60%">
-          <stop offset="0.3" stopColor="black" />
-          <stop offset="0.9" stopColor="white" />
-        </radialGradient>
-        <mask id={mask}>
-          <rect width="1440" height="900" fill={`url(#${fade})`} />
-        </mask>
-      </defs>
-      <rect width="1440" height="900" className="fill-background" />
-      <g mask={`url(#${mask})`}>
-        <rect width="1440" height="900" fill={`url(#${dots})`} />
-        {/* One small yellow mark is the only colour. */}
-        <g fill="none" strokeWidth="1.5" className="stroke-foreground">
-          <g className="auth-drift">
-            <rect x="1120" y="560" width="180" height="180" strokeOpacity="0.16" />
-            <rect x="1200" y="640" width="180" height="180" strokeOpacity="0.1" />
-          </g>
-          <g className="auth-drift auth-drift-slow">
-            <rect x="110" y="90" width="130" height="130" strokeOpacity="0.14" />
-            <rect x="170" y="150" width="130" height="130" strokeOpacity="0.09" />
-          </g>
-        </g>
-        <rect x="1196" y="636" width="8" height="8" className="fill-brand" />
-      </g>
-    </svg>
+    // The motif fills its bands with the page colour, so inside the panel that is the panel's own colour.
+    <div aria-hidden className={cn("pointer-events-none relative overflow-hidden bg-sidebar [--background:var(--sidebar)]", className)}>
+      <svg focusable="false" className="absolute inset-0 size-full">
+        <defs>
+          <pattern id={dots} width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r="1.1" className="fill-foreground" fillOpacity="0.13" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${dots})`} />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center">
+        <div className="auth-drift aspect-square w-[min(44rem,95%)] opacity-30">
+          <AbstractMotif className="size-full" />
+        </div>
+      </div>
+    </div>
   );
 }

@@ -1,7 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 
+import { idleFor } from "@/lib/activity";
 import { api, ApiError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import type { Role, User } from "@/lib/types";
 
 type Session = {
@@ -17,26 +19,57 @@ type Session = {
 const Context = createContext<Session | null>(null);
 export const ME = ["me"] as const;
 
+/** The server ends a session after this long without use (SESSION_IDLE in backend/config.py). */
+const IDLE_MS = 2 * 60 * 60_000;
+
+/** Nothing the last person loaded may be shown to the next. The "me" query itself stays, as SessionProvider watches it. */
+function forget(client: QueryClient) {
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== ME[0] });
+}
+
+/** The server says nobody is signed in any more: says so, clears the screen and lets the router show the sign-in page. */
+export function endSession(client: QueryClient, error: ApiError) {
+  const wasIn = Boolean(client.getQueryData(ME));
+  if (wasIn || error.code === "session_expired") toast.info("Your session has ended. Please sign in again.");
+  if (!wasIn) return;
+  forget(client);
+  client.setQueryData(ME, null);
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const me = useQuery({
     queryKey: ME,
     queryFn: () =>
       api.get<User>("/me").catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) return null;
+        if (error instanceof ApiError && error.status === 401) {
+          endSession(client, error);
+          return null;
+        }
         throw error;
       }),
     staleTime: 60_000,
   });
 
-  // Nothing the last person loaded may be shown to the next. The "me" query itself stays, as this component watches it.
   const switchTo = useCallback(
     (user: User | null) => {
-      client.removeQueries({ predicate: (query) => query.queryKey[0] !== ME[0] });
+      forget(client);
       client.setQueryData(ME, user);
     },
     [client],
   );
+
+  // Nobody has touched this tab for as long as a session may idle: ask whether it is over, so that customer details do
+  // not stay on screen. Someone working in another tab keeps the session open.
+  const signedInNow = Boolean(me.data);
+  const { refetch } = me;
+  useEffect(() => {
+    if (!signedInNow) return;
+    const timer = setInterval(() => {
+      if (idleFor() >= IDLE_MS) void refetch();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [signedInNow, refetch]);
 
   const value = useMemo<Session>(
     () => ({

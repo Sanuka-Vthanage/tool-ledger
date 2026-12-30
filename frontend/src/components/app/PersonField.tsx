@@ -15,7 +15,7 @@ export function PersonField({
   customerId,
   className,
   ...input
-}: { id: string; label: string; hint?: string; error?: string; customerId?: number | null } & Omit<ComponentProps<typeof Input>, "id">) {
+}: { id: string; label: string; hint?: string; error?: string; customerId?: string | null } & Omit<ComponentProps<typeof Input>, "id">) {
   const people = useQuery({
     queryKey: ["customers", customerId, "people"],
     queryFn: () => api.get<string[]>(`/customers/${customerId}/people`),

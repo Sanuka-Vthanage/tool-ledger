@@ -8,7 +8,7 @@ export type User = { id: number; username: string; full_name: string; role: Role
 export type Shop = { name: string; address: string | null; phone: string | null };
 
 export type Item = {
-  id: number;
+  id: string;
   sku: string;
   name: string;
   description: string | null;
@@ -18,6 +18,8 @@ export type Item = {
   rent_monthly_rate: Money | null;
   deposit_amount: Money;
   stock_on_hand: number;
+  /** Listed as running low at this many or fewer, if it is for sale. */
+  low_stock_level: number;
   can_sell: boolean;
   can_rent: boolean;
   active: boolean;
@@ -30,7 +32,7 @@ export type Movement = {
   reason: string;
   department: "sales" | "rental";
   ref_type: string | null;
-  ref_id: number | null;
+  ref_id: string | null;
   note: string | null;
   created_by: string | null;
   created_at: string;
@@ -39,7 +41,7 @@ export type Movement = {
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 export type WithWarnings<T> = T & { warnings: string[] };
 
-export type CustomerRef = { id: number; display_name: string; phone: string | null; whatsapp: string | null };
+export type CustomerRef = { id: string; display_name: string; phone: string | null; whatsapp: string | null };
 export type Customer = CustomerRef & {
   title: string | null;
   name: string | null;
@@ -63,7 +65,7 @@ export type CustomerProfile = Customer & {
   sale_count: number;
   last_activity: string | null;
   active_rentals: {
-    id: number;
+    id: string;
     invoice_no: string;
     status: RentalStatus;
     overdue: boolean;
@@ -72,8 +74,8 @@ export type CustomerProfile = Customer & {
     items_out: number;
     running_charge: Money | null;
   }[];
-  credit_sales: { id: number; invoice_no: string; created_at: string; total: Money; paid: Money; balance: Money }[];
-  history: { kind: "rental" | "sale"; id: number; invoice_no: string; at: string; status: RentalStatus | SaleStatus; amount: Money | null }[];
+  credit_sales: { id: string; invoice_no: string; created_at: string; total: Money; paid: Money; balance: Money }[];
+  history: { kind: "rental" | "sale"; id: string; invoice_no: string; at: string; status: RentalStatus | SaleStatus; amount: Money | null }[];
 };
 
 export type Payment = {
@@ -93,7 +95,7 @@ export type Payment = {
 };
 
 export type SaleSummary = {
-  id: number;
+  id: string;
   invoice_no: string;
   customer: CustomerRef | null;
   status: SaleStatus;
@@ -109,7 +111,7 @@ export type Sale = SaleSummary & {
   note: string | null;
   created_by: string | null;
   customer_address: string | null;
-  items: { id: number; item_id: number; sku: string; name: string; quantity: number; unit_price: Money; line_total: Money }[];
+  items: { id: number; item_id: string; sku: string; name: string; quantity: number; unit_price: Money; line_total: Money }[];
   payments: Payment[];
 };
 
@@ -128,7 +130,7 @@ export type RentalTotals = {
   overdue_days: number;
 };
 export type RentalSummary = {
-  id: number;
+  id: string;
   invoice_no: string;
   customer: CustomerRef;
   rented_out_at: string;
@@ -138,7 +140,7 @@ export type RentalSummary = {
 };
 export type RentalItem = {
   id: number;
-  item_id: number;
+  item_id: string;
   sku: string;
   name: string;
   quantity: number;
@@ -150,7 +152,7 @@ export type RentalItem = {
 };
 export type RentalSaleLine = {
   id: number;
-  item_id: number;
+  item_id: string;
   name: string;
   sku: string;
   quantity: number;
@@ -191,12 +193,32 @@ export type Split = { rental: Money; sales: Money; total: Money };
 export type Dashboard = {
   today: Split & { date: string };
   week: Split & { start: string; end: string; daily: (Split & { date: string })[] };
+  yesterday: Money;
+  /** Last week's takings up to the same weekday as today. */
+  last_week_so_far: Money;
+  /** What changed hands today, deposits included. */
+  till: { cash: Money; card: Money; bank: Money };
+  due_soon: { id: string; invoice_no: string; customer: CustomerRef; due_at: string; items_out: number }[];
+  /** Null for everyone but the owner. */
+  owing: { customer: CustomerRef; amount: Money }[] | null;
+  popular: { id: string; name: string; taken: number; stock_on_hand: number }[];
+  low_stock: { id: string; name: string; sku: string; stock_on_hand: number; low_stock_level: number }[];
+  activity: {
+    kind: "rental" | "return" | "sale" | Payment["kind"];
+    at: string;
+    area: "rentals" | "sales";
+    id: string;
+    invoice_no: string;
+    customer: string | null;
+    amount: Money | null;
+    by: string | null;
+  }[];
   owed: { total: Money; overdue: Money };
   rentals_out: number;
   tools_out: number;
   returned_unpaid: number;
   overdue: {
-    id: number;
+    id: string;
     invoice_no: string;
     customer: CustomerRef;
     due_at: string;
@@ -205,4 +227,27 @@ export type Dashboard = {
     balance: Money;
     running_charge: Money;
   }[];
+};
+
+export type BackupRun = {
+  id: number;
+  trigger: "nightly" | "manual";
+  status: "queued" | "running" | "done" | "failed";
+  created_at: string;
+  finished_at: string | null;
+  size_bytes: number | null;
+  error: string | null;
+};
+export type Backups = {
+  /** Whether the server has a Google client id and secret. */
+  configured: boolean;
+  /** Hour of the nightly backup, in shop time. */
+  hour: number;
+  in_progress: boolean;
+  /** Asked for, but the backup worker did not pick it up. */
+  stalled: boolean;
+  overdue: boolean;
+  link: { account_email: string | null; folder_url: string; connected_at: string; needs_reconnect: boolean } | null;
+  last_success: BackupRun | null;
+  recent: BackupRun[];
 };

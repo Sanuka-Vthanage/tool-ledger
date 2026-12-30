@@ -1,13 +1,13 @@
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, jsonify, request
 from flask_login import current_user
 
 from app.api import serializers
 from app.api.parsing import Body, paging
-from app.extensions import db
+from app.api.records import find
 from app.models.item import Item
 from app.models.stock_movement import StockMovement
 from app.services.auth import roles_required
-from app.services.inventory import adjust_stock, create_item, list_movements, update_item
+from app.services.inventory import adjust_stock, create_item, list_movements, movement_refs, update_item
 
 bp = Blueprint("items", __name__, url_prefix="/items")
 
@@ -22,6 +22,8 @@ def _fields(body):
         "rent_weekly_rate": body.money("rent_weekly_rate"),
         "rent_monthly_rate": body.money("rent_monthly_rate"),
         "deposit_amount": body.money("deposit_amount", default=0),
+        # Left out, a new item gets the usual level and an existing one keeps its own.
+        "low_stock_level": body.integer("low_stock_level", minimum=0, required=False),
         "can_sell": body.flag("can_sell", True),
         "can_rent": body.flag("can_rent", True),
     }
@@ -48,16 +50,16 @@ def create():
     return jsonify({**serializers.item(item), "warnings": warnings}), 201
 
 
-@bp.get("/<int:item_id>")
+@bp.get("/<public_id>")
 @roles_required("storekeeper", "cashier", "rental_clerk")
-def detail(item_id):
-    return jsonify(serializers.item(db.session.get(Item, item_id) or abort(404)))
+def detail(public_id):
+    return jsonify(serializers.item(find(Item, public_id)))
 
 
-@bp.put("/<int:item_id>")
+@bp.put("/<public_id>")
 @roles_required("storekeeper")
-def update(item_id):
-    db.session.get(Item, item_id) or abort(404)
+def update(public_id):
+    item_id = find(Item, public_id).id
     body = Body()
     fields = _fields(body)
     fields["active"] = body.flag("active", True)
@@ -67,10 +69,10 @@ def update(item_id):
     return jsonify(serializers.item(update_item(item_id, **fields)))
 
 
-@bp.post("/<int:item_id>/adjust")
+@bp.post("/<public_id>/adjust")
 @roles_required("storekeeper")
-def adjust(item_id):
-    item = db.session.get(Item, item_id) or abort(404)
+def adjust(public_id):
+    item = find(Item, public_id)
     body = Body()
     delta = body.integer("quantity_delta")
     department = body.choice("department", (StockMovement.DEPT_SALES, StockMovement.DEPT_RENTAL), default="sales")
@@ -79,17 +81,18 @@ def adjust(item_id):
         body.fail("quantity_delta", "Enter a number other than zero.")
     body.done()
     adjust_stock(
-        item_id=item_id, quantity_delta=delta, department=department, created_by_id=current_user.id, note=note
+        item_id=item.id, quantity_delta=delta, department=department, created_by_id=current_user.id, note=note
     )
     return jsonify(serializers.item(item))
 
 
-@bp.get("/<int:item_id>/movements")
+@bp.get("/<public_id>/movements")
 @roles_required("storekeeper", "cashier", "rental_clerk")
-def movements(item_id):
-    db.session.get(Item, item_id) or abort(404)
+def movements(public_id):
+    item_id = find(Item, public_id).id
     page, size = paging()
     rows, total = list_movements(item_id, limit=size, offset=(page - 1) * size)
+    refs = movement_refs(rows)
     return jsonify(
-        {"items": [serializers.movement(row) for row in rows], "total": total, "page": page, "page_size": size}
+        {"items": [serializers.movement(row, refs) for row in rows], "total": total, "page": page, "page_size": size}
     )

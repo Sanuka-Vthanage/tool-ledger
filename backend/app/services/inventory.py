@@ -3,6 +3,8 @@ from difflib import SequenceMatcher
 
 from app.extensions import db
 from app.models.item import Item
+from app.models.rental import Rental
+from app.models.sale import Sale
 from app.models.stock_movement import StockMovement
 
 
@@ -27,6 +29,7 @@ def create_item(
     rent_monthly_rate=None,
     deposit_amount=Decimal("0.00"),
     stock_on_hand=0,
+    low_stock_level=None,
     can_sell=True,
     can_rent=True,
     created_by_id,
@@ -67,6 +70,7 @@ def create_item(
         rent_monthly_rate=Decimal(str(rent_monthly_rate)) if rent_monthly_rate not in (None, "") else None,
         deposit_amount=Decimal(str(deposit_amount or "0")),
         stock_on_hand=0,
+        low_stock_level=Item.DEFAULT_LOW_STOCK_LEVEL if low_stock_level is None else int(low_stock_level),
         can_sell=bool(can_sell),
         can_rent=bool(can_rent),
         active=True,
@@ -114,6 +118,8 @@ def update_item(item_id, **fields):
         "active",
     ):
         setattr(item, field, fields[field])
+    if fields.get("low_stock_level") is not None:
+        item.low_stock_level = int(fields["low_stock_level"])
     db.session.commit()
     return item
 
@@ -123,6 +129,17 @@ def list_movements(item_id, *, limit, offset=0):
     query = StockMovement.query.filter_by(item_id=int(item_id))
     rows = query.order_by(StockMovement.id.desc()).offset(offset).limit(limit).all()
     return rows, query.count()
+
+
+def movement_refs(rows):
+    """The public id of the sale or rental behind each movement, keyed by (ref_type, ref_id)."""
+    refs = {}
+    for kind, model in (("sale", Sale), ("rental", Rental)):
+        ids = {row.ref_id for row in rows if row.ref_type == kind and row.ref_id is not None}
+        if ids:
+            found = db.session.query(model.id, model.public_id).filter(model.id.in_(ids))
+            refs.update({(kind, row_id): public_id for row_id, public_id in found})
+    return refs
 
 
 def apply_stock_movement(

@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
 import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { TableSkeleton } from "@/components/app/Skeletons";
 import { StatGrid } from "@/components/app/StatGrid";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,11 +37,13 @@ const FILTERS = [
 
 /** What is out and what is waiting, across every rental. */
 function Figures() {
-  const board = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<Dashboard>("/dashboard") }).data;
+  const figures = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<Dashboard>("/dashboard") });
+  const board = figures.data;
   const late = board?.overdue.length ?? 0;
   const unpaid = board?.returned_unpaid ?? 0;
   return (
     <StatGrid
+      loading={figures.isPending}
       items={[
         { label: "Rentals out", value: board?.rentals_out ?? "—", hint: board ? plural(board.tools_out, "tool") : "…" },
         { label: "Overdue", value: board ? late : "—", tone: late > 0 ? "danger" : "default", hint: !board ? "…" : late > 0 ? "Past the due date" : "Nothing is late" },
@@ -83,7 +86,7 @@ export function RentalsPage() {
         />
         <FilterTabs label="Show" options={FILTERS} value={list.status} onChange={list.setStatus} />
       </Toolbar>
-      <QueryView query={rentals} label="Loading rentals…">
+      <QueryView query={rentals} label="Loading rentals…" skeleton={<TableSkeleton label="Loading rentals…" />}>
         {(data) =>
           data.total === 0 ? (
             q || list.status ? (
