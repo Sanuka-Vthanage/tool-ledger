@@ -159,7 +159,7 @@ export function BackupSection() {
           <div className="grid gap-4">
             <ErrorMessage className="mb-0">{problemWith(data)}</ErrorMessage>
             {!data.configured ? (
-              <p className="text-muted-foreground">Google Drive is not set up on the server yet. The steps are in the README, under Backups.</p>
+              <p className="text-muted-foreground">Google Drive is not set up on the server yet. The steps are in the README, under Google Drive backups.</p>
             ) : data.link ? (
               <Linked data={data} link={data.link} />
             ) : (
