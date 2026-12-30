@@ -1,0 +1,340 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ToolLedger theme (shadcn/ui tokens). White pages, a soft grey sidebar, and one accent: ledger green, for the main
+   action, the active page, links and focus. Red is kept for overdue, errors and destructive actions, amber for money
+   still owed. --brand is for fills; --brand-strong is for text. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: oklch(1 0 0);
+  --foreground: #1c2421;
+  --card: oklch(1 0 0);
+  --card-foreground: #1c2421;
+  --popover: oklch(1 0 0);
+  --popover-foreground: #1c2421;
+  --primary: #17694a;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1ef;
+  --secondary-foreground: #24302b;
+  --muted: #f4f6f5;
+  --muted-foreground: #56615c;
+  --accent: #eef2f0;
+  --accent-foreground: #1c2421;
+  --destructive: oklch(0.52 0.2 27);
+  --success: oklch(0.52 0.13 150);
+  --warning: oklch(0.62 0.14 65);
+  --success-foreground: oklch(0.38 0.09 150);
+  --warning-foreground: oklch(0.42 0.1 60);
+  --brand: #17694a;
+  --brand-foreground: #ffffff;
+  --brand-strong: #17694a;
+  --brand-soft: #e9f3ee;
+  --brand-2: #4a78b8;
+  --info: #2f5f9e;
+  --border: #e1e6e3;
+  --input: #cdd5d1;
+  --ring: #2a8a64;
+  --chart-1: #1a7a55;
+  --chart-2: #4a78b8;
+  --chart-3: oklch(0.62 0 0);
+  --chart-4: #4a78b8;
+  --chart-5: oklch(0.6 0.12 180);
+  --sidebar: #f3f5f4;
+  --sidebar-foreground: #3a4641;
+  --sidebar-primary: #17694a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e6ebe8;
+  --sidebar-accent-foreground: #1c2421;
+  --sidebar-active: #dbe9e2;
+  --sidebar-active-foreground: #125139;
+  --sidebar-border: #dfe5e2;
+  --sidebar-ring: #2a8a64;
+  --canvas: oklch(1 0 0);
+  /* Tile tones: a coloured line icon on white with a hairline; no fill. */
+  --tile-orange: oklch(1 0 0);
+  --tile-orange-foreground: #7a5a1e;
+  --tile-blue: oklch(1 0 0);
+  --tile-blue-foreground: #2f5f9e;
+  --tile-green: oklch(1 0 0);
+  --tile-green-foreground: #17694a;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #131715;
+  --foreground: #eef2f0;
+  --card: #181d1b;
+  --card-foreground: #eef2f0;
+  --popover: #1e2421;
+  --popover-foreground: #eef2f0;
+  --primary: #57b88d;
+  --primary-foreground: #0b1a13;
+  --secondary: #28302c;
+  --secondary-foreground: #eef2f0;
+  --muted: #232a27;
+  --muted-foreground: #a3afa9;
+  --accent: #2a322e;
+  --accent-foreground: #eef2f0;
+  --destructive: oklch(0.7 0.18 25);
+  --success: oklch(0.75 0.14 150);
+  --warning: oklch(0.8 0.13 75);
+  --success-foreground: oklch(0.86 0.1 150);
+  --warning-foreground: oklch(0.88 0.1 80);
+  --brand: #57b88d;
+  --brand-foreground: #0b1a13;
+  --brand-strong: #7acca6;
+  --brand-soft: #1d2f27;
+  --brand-2: #6a8fd0;
+  --info: #9bbbe8;
+  --chart-1: #2f9468;
+  --chart-2: #6a8fd0;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: #57b88d;
+  --sidebar: #181d1b;
+  --sidebar-foreground: #d3dbd7;
+  --sidebar-primary: #57b88d;
+  --sidebar-primary-foreground: #0b1a13;
+  --sidebar-accent: #242b28;
+  --sidebar-accent-foreground: oklch(0.99 0 0);
+  --sidebar-active: #22382f;
+  --sidebar-active-foreground: #a5dfc4;
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: #57b88d;
+  --canvas: #131715;
+  --tile-orange: #131715;
+  --tile-orange-foreground: #d8b878;
+  --tile-blue: #131715;
+  --tile-blue-foreground: #9bbbe8;
+  --tile-green: #131715;
+  --tile-green-foreground: #7acca6;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-2: var(--brand-2);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-canvas: var(--canvas);
+  --color-tile-orange: var(--tile-orange);
+  --color-tile-orange-foreground: var(--tile-orange-foreground);
+  --color-tile-blue: var(--tile-blue);
+  --color-tile-blue-foreground: var(--tile-blue-foreground);
+  --color-tile-green: var(--tile-green);
+  --color-tile-green-foreground: var(--tile-green-foreground);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply min-h-svh bg-background text-[13px] text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3 {
+    @apply tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Sidebar widths. */
+[data-slot="sidebar-wrapper"] {
+  --sidebar-width: 15rem;
+  --sidebar-width-icon: 3rem;
+}
+[data-slot="sidebar"][data-mobile="true"] {
+  --sidebar-width: 18rem;
+}
+
+/* The app frame. */
+.app-frame {
+  background-color: var(--background);
+}
+
+/* The signed-in person's avatar: a plain hairline ring, no gradient. */
+.avatar-ring {
+  border-radius: 9999px;
+  padding: 1px;
+  background: var(--border);
+}
+
+/* Line icons a touch lighter than Lucide's default 2px. */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Numbers line up in tables. */
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The sign-in backdrop's squares drift a few pixels and back. */
+@keyframes auth-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-14px, 10px); }
+}
+.auth-drift { animation: auth-drift 14s ease-in-out infinite; }
+.auth-drift-slow { animation-duration: 19s; animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) {
+  .auth-drift { animation: none; }
+}
+
+/* Dropdowns: where the browser allows it (Chromium's customizable select), the native <select>'s option list is
+   styled like the app's menus: a rounded card with a shadow, roomy rows, a hover tint and a check on the chosen one.
+   Keyboard, screen reader and form behaviour stay native; other browsers keep their own list. */
+@supports (appearance: base-select) {
+  select[data-slot="native-select"],
+  select[data-slot="native-select"]::picker(select) {
+    appearance: base-select;
+  }
+  select[data-slot="native-select"] {
+    display: flex;
+    align-items: center;
+  }
+  select[data-slot="native-select"]::picker-icon {
+    display: none;
+  }
+  select[data-slot="native-select"]::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    min-width: anchor-size(width);
+    max-height: 18rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow:
+      0 10px 24px -6px oklch(0 0 0 / 0.16),
+      0 2px 6px -2px oklch(0 0 0 / 0.1);
+    opacity: 1;
+    transition:
+      opacity 0.12s ease,
+      translate 0.12s ease,
+      display 0.12s allow-discrete,
+      overlay 0.12s allow-discrete;
+  }
+  select[data-slot="native-select"]:not(:open)::picker(select) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  @starting-style {
+    select[data-slot="native-select"]:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  select[data-slot="native-select"] option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: calc(var(--radius) * 0.7);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--popover-foreground);
+    background: transparent;
+    cursor: default;
+  }
+  select[data-slot="native-select"] option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    content: "✓";
+    font-size: 0.8rem;
+    color: var(--foreground);
+  }
+  select[data-slot="native-select"] option:hover,
+  select[data-slot="native-select"] option:focus-visible {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
+  }
+  select[data-slot="native-select"] option:checked {
+    font-weight: 500;
+  }
+  select[data-slot="native-select"] option:disabled {
+    opacity: 0.5;
+  }
+  select[data-slot="native-select"] optgroup {
+    padding: 0.25rem 0;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Printed invoices: only the sheet, on white, whatever the theme. */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+@media print {
+  html,
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

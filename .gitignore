@@ -31,3 +31,9 @@ Thumbs.db
 # Instance / local
 instance/
 *.sqlite3
+
+# Frontend
+dist/
+*.tsbuildinfo
+playwright-report/
+test-results/

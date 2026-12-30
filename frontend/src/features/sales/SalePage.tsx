@@ -1,0 +1,176 @@
+import { useQuery } from "@tanstack/react-query";
+import { Ban, Banknote, Printer, Receipt } from "lucide-react";
+import { useState } from "react";
+import { useParams } from "react-router";
+
+import { useCan } from "@/app/session";
+import { DetailHeader } from "@/components/app/DetailHeader";
+import { EntityLink } from "@/components/app/EntityCell";
+import { Link } from "@/components/app/Link";
+import { MoneyDialog } from "@/components/app/MoneyDialog";
+import { QueryView } from "@/components/app/QueryView";
+import { ReasonDialog } from "@/components/app/ReasonDialog";
+import { IconAction } from "@/components/app/RowActions";
+import { FactList, Section } from "@/components/app/Section";
+import { StatusBadge } from "@/components/app/StatusBadge";
+import { Summary } from "@/components/app/Summary";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SaleBadge } from "@/features/sales/SaleBadge";
+import { api } from "@/lib/api";
+import { showDateTime } from "@/lib/dates";
+import { METHOD_LABELS } from "@/lib/labels";
+import { isPositive, rupees, toCents } from "@/lib/money";
+import type { Payment, Sale } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+function SaleView({ sale }: { sale: Sale }) {
+  const can = useCan();
+  const [paying, setPaying] = useState(false);
+  const [voiding, setVoiding] = useState<Payment>();
+  const owed = sale.status !== "cancelled" && isPositive(sale.balance);
+  return (
+    <>
+      <DetailHeader
+        icon={Receipt}
+        title={sale.invoice_no}
+        status={<SaleBadge sale={sale} />}
+        meta={[
+          sale.customer ? <EntityLink href={`/customers/${sale.customer.id}`}>{sale.customer.display_name}</EntityLink> : "Walk-in customer",
+          showDateTime(sale.created_at),
+        ]}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/sales/${sale.id}/print`}>
+                <Printer aria-hidden /> Print invoice
+              </Link>
+            </Button>
+            {owed && (
+              <Button onClick={() => setPaying(true)}>
+                <Banknote aria-hidden /> Take payment
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid gap-6">
+          <Section title="Items" flush>
+            <Table>
+              <TableCaption className="sr-only">Items sold</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Item</TableHead>
+                  <TableHead scope="col" className="num">
+                    Quantity
+                  </TableHead>
+                  <TableHead scope="col" className="num">
+                    Unit price
+                  </TableHead>
+                  <TableHead scope="col" className="num">
+                    Amount
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sale.items.map((line) => (
+                  <TableRow key={line.id}>
+                    <TableCell>
+                      <EntityLink href={`/inventory/${line.item_id}`}>{line.name}</EntityLink>
+                      <p className="text-xs text-muted-foreground">{line.sku}</p>
+                    </TableCell>
+                    <TableCell className="num">{line.quantity}</TableCell>
+                    <TableCell className="num">{rupees(line.unit_price)}</TableCell>
+                    <TableCell className="num font-medium">{rupees(line.line_total)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section>
+          <Section title="Payments" flush={sale.payments.length > 0}>
+            {sale.payments.length === 0 ? (
+              <p className="text-muted-foreground">Nothing has been paid yet.</p>
+            ) : (
+              <ul className="divide-y">
+                {sale.payments.map((payment) => (
+                  <li key={payment.id} className="flex items-center gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className={cn("font-medium tabular-nums", payment.voided && "text-muted-foreground line-through")}>{rupees(payment.amount)}</span>
+                        <span className="text-muted-foreground">{METHOD_LABELS[payment.method] ?? payment.method}</span>
+                        {payment.voided && <StatusBadge tone="muted">Voided</StatusBadge>}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {[showDateTime(payment.paid_at), payment.created_by, payment.note, payment.void_reason && `Voided: ${payment.void_reason}`].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    {can("void") && !payment.voided && (
+                      <IconAction icon={Ban} tone="danger" label={`Void payment of ${rupees(payment.amount)}`} tip="Void payment" onClick={() => setVoiding(payment)} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+        <div className="grid gap-6">
+          <Section title="Totals">
+            <Summary
+              rows={[
+                ["Subtotal", rupees(sale.subtotal)],
+                ["Discount", rupees(-(toCents(sale.discount) ?? 0))],
+                ["Total", rupees(sale.total)],
+                ["Paid", rupees(sale.paid)],
+              ]}
+              total={["Owed", rupees(sale.balance)]}
+            />
+          </Section>
+          <Section title="Details">
+            <FactList
+              items={[
+                ["Payment", METHOD_LABELS[sale.payment_method] ?? sale.payment_method],
+                ["Sold by", sale.created_by ?? "—"],
+                ["Note", sale.note ?? "—"],
+              ]}
+            />
+          </Section>
+        </div>
+      </div>
+      {paying && (
+        <MoneyDialog
+          title="Take payment"
+          description={`${rupees(sale.balance)} is owed on ${sale.invoice_no}.`}
+          path={`/sales/${sale.id}/payments`}
+          submitLabel="Take payment"
+          done={(amount) => `${amount} received.`}
+          amount={sale.balance}
+          max={sale.balance}
+          onClose={() => setPaying(false)}
+        />
+      )}
+      {voiding && (
+        <ReasonDialog
+          action={{
+            title: `Void payment of ${rupees(voiding.amount)}`,
+            description: "It stops counting as income, and the sale goes back to being owed.",
+            label: "Void payment",
+            path: `/payments/${voiding.id}/void`,
+            done: "Payment voided.",
+          }}
+          onClose={() => setVoiding(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+export function SalePage() {
+  const { id } = useParams();
+  const sale = useQuery({ queryKey: ["sales", id], queryFn: () => api.get<Sale>(`/sales/${id}`) });
+  return (
+    <QueryView query={sale} label="Loading the sale…">
+      {(data) => <SaleView sale={data} />}
+    </QueryView>
+  );
+}
