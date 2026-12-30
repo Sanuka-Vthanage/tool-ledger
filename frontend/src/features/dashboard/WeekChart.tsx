@@ -28,7 +28,8 @@ const SERIES = [
 export function WeekChart({ days, today }: { days: Day[]; today: string }) {
   const [shown, setShown] = useState<string>();
   const top = axisTop(Math.max(...days.map((day) => toCents(day.total) ?? 0)));
-  const share = (value: string) => `${((toCents(value) ?? 0) / top) * 100}%`;
+  // A day can be below zero when credit was given back; the bar is then empty and the figures tell the rest.
+  const share = (value: string) => `${(Math.max(0, toCents(value) ?? 0) / top) * 100}%`;
   return (
     <div>
       <ul className="mb-4 flex gap-4 text-xs text-muted-foreground" aria-label="Legend">
@@ -99,7 +100,7 @@ export function WeekChart({ days, today }: { days: Day[]; today: string }) {
           ))}
         </div>
       </div>
-      <details className="mt-4 text-[13px]">
+      <details className="mt-4 text-sm">
         <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground">Show as a table</summary>
         <Table className="mt-2">
           <TableCaption className="sr-only">Money received per day this week</TableCaption>

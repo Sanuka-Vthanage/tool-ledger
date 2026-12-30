@@ -17,7 +17,18 @@ def get_deposit(deposit_id):
     return deposit
 
 
-def record_deposit(*, rental_id, amount, method="cash", paid_at=None, created_by_id, note=None, commit=True):
+def record_deposit(
+    *,
+    rental_id,
+    amount,
+    method="cash",
+    paid_at=None,
+    created_by_id,
+    note=None,
+    paid_by=None,
+    reference=None,
+    commit=True,
+):
     rental = db.session.get(Rental, int(rental_id))
     if rental is None:
         raise ValueError("rental not found")
@@ -32,6 +43,8 @@ def record_deposit(*, rental_id, amount, method="cash", paid_at=None, created_by
         department="rental",
         kind=Payment.KIND_DEPOSIT_HELD,
         paid_at=as_utc(paid_at) or datetime.now(timezone.utc),
+        paid_by=paid_by or None,
+        reference=reference or None,
         note=note or None,
         created_by_id=created_by_id,
     )

@@ -1,18 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Banknote, PackageCheck, Printer, ShoppingCart, Vault, Wrench } from "lucide-react";
-import { useState } from "react";
+import { Banknote, PackageCheck, Printer, ShoppingCart, Undo2, Vault, Wrench } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 
+import { Code } from "@/components/app/Code";
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
 import { ContactButtons } from "@/components/app/ContactButtons";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EntityLink } from "@/components/app/EntityCell";
+import { ProgressBar } from "@/components/app/motion";
 import { MoneyDialog } from "@/components/app/MoneyDialog";
 import { QueryView } from "@/components/app/QueryView";
 import { ReasonDialog, type ReasonAction } from "@/components/app/ReasonDialog";
 import { MoreActions, type MoreItem } from "@/components/app/RowActions";
 import { FactList, Section } from "@/components/app/Section";
-import { StatGrid } from "@/components/app/StatGrid";
+import { StatusStrip, type StripTone } from "@/components/app/StatusStrip";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -21,13 +23,14 @@ import { RentalBadge } from "@/features/rentals/RentalBadge";
 import { ReturnDialog } from "@/features/rentals/ReturnDialog";
 import { Timeline } from "@/features/rentals/Timeline";
 import { api, messageOf } from "@/lib/api";
-import { showDate, showDateTime } from "@/lib/dates";
-import { METHOD_LABELS } from "@/lib/labels";
+import { showDateTime } from "@/lib/dates";
+import { METHOD_LABELS, plural } from "@/lib/labels";
 import { fromCents, isPositive, rupees, toCents } from "@/lib/money";
 import { toast } from "@/lib/toast";
 import type { Deposit, Rental } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-type Open = { kind: "return" | "returnAndPay" | "pay" | "sell" | "hold" } | { kind: "apply"; deposit: Deposit } | { kind: "reason"; action: ReasonAction };
+type Open = { kind: "return" | "returnAndPay" | "pay" | "sell" | "hold" | "giveBack" } | { kind: "apply"; deposit: Deposit } | { kind: "reason"; action: ReasonAction };
 
 function Deposits({ rental, open }: { rental: Rental; open: (dialog: Open) => void }) {
   const settle = useMutation({
@@ -64,7 +67,7 @@ function Deposits({ rental, open }: { rental: Rental; open: (dialog: Open) => vo
                   </div>
                   <p className="text-right text-xs text-muted-foreground">
                     Still held
-                    <span className="block text-[13px] font-medium text-foreground tabular-nums">{rupees(deposit.remaining)}</span>
+                    <span className="block text-sm font-medium text-foreground tabular-nums">{rupees(deposit.remaining)}</span>
                   </p>
                 </div>
                 {isPositive(deposit.remaining) && (
@@ -118,16 +121,133 @@ function Deposits({ rental, open }: { rental: Rental; open: (dialog: Open) => vo
   );
 }
 
+/** Where the rental stands, in words. */
+function standing(rental: Rental): { title: string; tone: StripTone; detail: ReactNode } {
+  const { totals, due_at } = rental;
+  const due = due_at && <span>{showDateTime(due_at)}</span>;
+  if (totals.status === "cancelled") return { title: "Cancelled", tone: "default", detail: null };
+  if (totals.overdue) return { title: `${plural(totals.overdue_days, "day")} overdue`, tone: "danger", detail: <>Was due {due}</> };
+  if (totals.items_out > 0) return { title: "Out with the customer", tone: "default", detail: due ? <>Due back {due}</> : "No due date was set" };
+  if (isPositive(totals.balance)) return { title: "Returned, not paid", tone: "warning", detail: "Every tool is back. The bill is still open." };
+  return { title: "Returned and settled", tone: "success", detail: "Every tool is back and nothing is owed." };
+}
+
+function Tools({ rental }: { rental: Rental }) {
+  return (
+    <Section title="Tools" description="Charged at the cheapest mix of day, week and month rates." flush>
+      <Table>
+        <TableCaption className="sr-only">Tools on this rental</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Tool</TableHead>
+            <TableHead scope="col">Returned</TableHead>
+            <TableHead scope="col" className="num">
+              Day
+            </TableHead>
+            <TableHead scope="col" className="num hidden md:table-cell">
+              Week
+            </TableHead>
+            <TableHead scope="col" className="num hidden md:table-cell">
+              Month
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rental.items.map((item) => (
+            <TableRow key={item.id}>
+              <TableCell>
+                <EntityLink href={`/inventory/${item.item_id}`}>{item.name}</EntityLink>
+                <p className="text-xs text-muted-foreground">
+                  <Code>{item.sku}</Code>
+                </p>
+              </TableCell>
+              <TableCell>
+                <span className={cn("tabular-nums", item.remaining === 0 ? "text-muted-foreground" : "font-medium")}>
+                  {item.quantity - item.remaining} of {item.quantity}
+                </span>
+              </TableCell>
+              <TableCell className="num">{rupees(item.daily_rate)}</TableCell>
+              <TableCell className="num hidden md:table-cell">{rupees(item.weekly_rate)}</TableCell>
+              <TableCell className="num hidden md:table-cell">{rupees(item.monthly_rate)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Section>
+  );
+}
+
+function Goods({ rental, onSell }: { rental: Rental; onSell?: () => void }) {
+  const lines = rental.sale_lines.filter((line) => !line.voided);
+  if (lines.length === 0 && !onSell) return null;
+  return (
+    <Section
+      title="Goods sold"
+      flush={lines.length > 0}
+      action={
+        onSell && (
+          <Button variant="outline" size="sm" onClick={onSell}>
+            <ShoppingCart aria-hidden /> Sell an item
+          </Button>
+        )
+      }
+    >
+      {lines.length === 0 ? (
+        <p className="text-muted-foreground">Nothing was sold with this rental.</p>
+      ) : (
+        <Table>
+          <TableCaption className="sr-only">Goods sold with this rental</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Item</TableHead>
+              <TableHead scope="col" className="num">
+                Quantity
+              </TableHead>
+              <TableHead scope="col" className="num hidden sm:table-cell">
+                Unit price
+              </TableHead>
+              <TableHead scope="col" className="num">
+                Amount
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lines.map((line) => (
+              <TableRow key={line.id}>
+                <TableCell>
+                  <EntityLink href={`/inventory/${line.item_id}`}>{line.name}</EntityLink>
+                  <p className="text-xs text-muted-foreground">
+                    <Code>{line.sku}</Code>
+                  </p>
+                </TableCell>
+                <TableCell className="num">{line.quantity}</TableCell>
+                <TableCell className="num hidden sm:table-cell">{rupees(line.unit_price)}</TableCell>
+                <TableCell className="num font-medium">{rupees(line.line_total)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Section>
+  );
+}
+
 function RentalView({ rental }: { rental: Rental }) {
   const [dialog, setDialog] = useState<Open>();
   const close = () => setDialog(undefined);
   const { totals, customer } = rental;
   const isOut = totals.items_out > 0;
   const owes = isPositive(totals.balance);
+  const inCredit = isPositive(totals.credit);
   const sellable = totals.status !== "paid" && totals.status !== "cancelled";
+  const taken = rental.items.reduce((sum, item) => sum + item.quantity, 0);
+  const back = taken - totals.items_out;
+  const held = rental.deposits.reduce((sum, deposit) => sum + (deposit.voided ? 0 : (toCents(deposit.remaining) ?? 0)), 0);
+  // The balance is below zero when in credit.
+  const ifBackNow = (toCents(totals.balance) ?? 0) + (toCents(totals.running_charge) ?? 0);
   const more: MoreItem[] = [
     ...(isOut ? [{ label: "Return without payment", icon: PackageCheck, onSelect: () => setDialog({ kind: "return" }) }] : []),
-    ...(isOut && owes ? [{ label: "Take payment", icon: Banknote, onSelect: () => setDialog({ kind: "pay" }) }] : []),
+    ...(isOut ? [{ label: "Take payment", icon: Banknote, onSelect: () => setDialog({ kind: "pay" }) }] : []),
     ...(sellable ? [{ label: "Sell an item", icon: ShoppingCart, onSelect: () => setDialog({ kind: "sell" }) }] : []),
     { label: "Hold deposit", icon: Vault, onSelect: () => setDialog({ kind: "hold" }) },
     { label: "Print invoice", icon: Printer, href: `/rentals/${rental.id}/print` },
@@ -154,83 +274,64 @@ function RentalView({ rental }: { rental: Rental }) {
               <Button onClick={() => setDialog({ kind: "returnAndPay" })}>
                 <PackageCheck aria-hidden /> Return and pay
               </Button>
+            ) : owes ? (
+              <Button onClick={() => setDialog({ kind: "pay" })}>
+                <Banknote aria-hidden /> Take payment
+              </Button>
             ) : (
-              owes && (
-                <Button onClick={() => setDialog({ kind: "pay" })}>
-                  <Banknote aria-hidden /> Take payment
+              inCredit && (
+                <Button onClick={() => setDialog({ kind: "giveBack" })}>
+                  <Undo2 aria-hidden /> Give back {rupees(totals.credit)}
                 </Button>
               )
             )}
           </>
         }
       />
-      <StatGrid
-        items={[
-          isPositive(totals.credit)
-            ? { label: "Customer is in credit", value: rupees(totals.credit) }
-            : { label: "Owed now", value: rupees(totals.balance), tone: owes ? "warning" : "default" },
-          { label: "Tools out", value: totals.items_out },
-          { label: "Running charge", value: rupees(totals.running_charge), hint: isOut ? "Added when the tools come back" : undefined },
-          { label: "Due back", value: rental.due_at ? showDate(rental.due_at) : "No due date", hint: rental.due_at ? showDateTime(rental.due_at) : undefined, tone: totals.overdue ? "danger" : "default" },
+      <StatusStrip
+        {...standing(rental)}
+        figures={[
+          inCredit
+            ? { label: "In credit", value: rupees(totals.credit), tone: "success", hint: isOut ? "Used as tools come back" : "To give back to the customer" }
+            : { label: "Owed now", value: rupees(totals.balance), tone: owes ? "warning" : "default", hint: "For what is billed" },
+          ...(isOut ? [{ label: "Rent so far", value: rupees(totals.running_charge), hint: "Added when tools come back" }] : []),
+          { label: "Deposit", value: rupees(held), hint: "Held for the customer" },
         ]}
-      />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid gap-6">
-          <Section title="Tools" flush>
-            <Table>
-              <TableCaption className="sr-only">Tools on this rental</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Tool</TableHead>
-                  <TableHead scope="col" className="num">
-                    Taken
-                  </TableHead>
-                  <TableHead scope="col" className="num">
-                    Still out
-                  </TableHead>
-                  <TableHead scope="col" className="num hidden sm:table-cell">
-                    Day rate
-                  </TableHead>
-                  <TableHead scope="col" className="num hidden md:table-cell">
-                    Week
-                  </TableHead>
-                  <TableHead scope="col" className="num hidden md:table-cell">
-                    Month
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rental.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <EntityLink href={`/inventory/${item.item_id}`}>{item.name}</EntityLink>
-                      <p className="text-xs text-muted-foreground">{item.sku}</p>
-                    </TableCell>
-                    <TableCell className="num">{item.quantity}</TableCell>
-                    <TableCell className="num font-medium">{item.remaining}</TableCell>
-                    <TableCell className="num hidden sm:table-cell">{rupees(item.daily_rate)}</TableCell>
-                    <TableCell className="num hidden md:table-cell">{rupees(item.weekly_rate)}</TableCell>
-                    <TableCell className="num hidden md:table-cell">{rupees(item.monthly_rate)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Section>
-          <Section title="Timeline" flush>
+      >
+        <div className="space-y-1.5">
+          <ProgressBar value={taken ? (back / taken) * 100 : 0} label="Tools returned" />
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {back} of {plural(taken, "tool")} returned
+          </p>
+        </div>
+      </StatusStrip>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="grid min-w-0 gap-6">
+          <Tools rental={rental} />
+          <Goods rental={rental} onSell={sellable ? () => setDialog({ kind: "sell" }) : undefined} />
+          <Section title="Activity" description="Newest first." flush>
             <Timeline rental={rental} onVoid={(action) => setDialog({ kind: "reason", action })} />
           </Section>
         </div>
-        <div className="grid gap-6">
+        <div className="grid min-w-0 gap-6">
           <Section title="Bill">
-            <Summary rows={rows} total={isPositive(totals.credit) ? ["In credit", rupees(totals.credit)] : ["Owed", rupees(totals.balance)]} />
+            <Summary rows={rows} total={inCredit ? ["In credit", rupees(totals.credit)] : ["Owed", rupees(totals.balance)]} />
+            {isOut && ifBackNow > 0 && (
+              <p className="mt-4 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+                If everything came back now, about <span className="font-medium text-foreground tabular-nums">{rupees(ifBackNow)}</span> would be owed{held > 0 && ", before the deposit"}.
+              </p>
+            )}
           </Section>
           <Deposits rental={rental} open={setDialog} />
-          <Section title="Details">
+          <Section title="Customer and site">
             <FactList
               items={[
+                ["Customer", customer.display_name],
+                ...(customer.phone ? [["Phone", customer.phone] as [ReactNode, ReactNode]] : []),
                 ["Taken", showDateTime(rental.rented_out_at)],
-                ["Site", rental.site_address ?? "—"],
-                ["Note", rental.note ?? "—"],
+                ...(rental.taken_by ? [["Taken by", rental.taken_by] as [ReactNode, ReactNode]] : []),
+                ...(rental.site_address ? [["Site", rental.site_address] as [ReactNode, ReactNode]] : []),
+                ...(rental.note ? [["Note", rental.note] as [ReactNode, ReactNode]] : []),
                 ["Handled by", rental.created_by ?? "—"],
               ]}
             />
@@ -243,12 +344,28 @@ function RentalView({ rental }: { rental: Rental }) {
       {dialog?.kind === "pay" && (
         <MoneyDialog
           title="Take payment"
-          description={`${rupees(totals.balance)} is owed on ${rental.invoice_no}.`}
+          description={inCredit ? `${rupees(totals.credit)} is already in credit on ${rental.invoice_no}.` : `${rupees(totals.balance)} is owed on ${rental.invoice_no}.`}
           path={`/rentals/${rental.id}/payments`}
           submitLabel="Take payment"
           done={(amount) => `${amount} received.`}
-          amount={totals.balance}
-          max={totals.balance}
+          amount={owes ? totals.balance : ""}
+          max={isOut ? undefined : totals.balance}
+          hint={isOut ? "Anything above what is owed is kept as credit and used as tools come back." : undefined}
+          customerId={customer.id}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === "giveBack" && (
+        <MoneyDialog
+          title="Give back credit"
+          description={`Hand ${rupees(totals.credit)} back to the customer. It is taken off today's income.`}
+          path={`/rentals/${rental.id}/refund-credit`}
+          submitLabel="Record as given back"
+          done={(amount) => `${amount} given back.`}
+          amount={totals.credit}
+          fixed
+          personLabel="Given to (optional)"
+          customerId={customer.id}
           onClose={close}
         />
       )}
@@ -260,6 +377,7 @@ function RentalView({ rental }: { rental: Rental }) {
           submitLabel="Hold deposit"
           done={(amount) => `${amount} deposit held.`}
           amount={rental.deposits.length === 0 && isPositive(rental.suggested_deposit) ? rental.suggested_deposit : ""}
+          customerId={customer.id}
           onClose={close}
         />
       )}

@@ -13,12 +13,14 @@ import { Link } from "@/components/app/Link";
 import { MethodSelect } from "@/components/app/MethodSelect";
 import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
+import { ReferenceField } from "@/components/app/ReferenceField";
 import { Section } from "@/components/app/Section";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, showServerErrors } from "@/lib/api";
 import { clean, control, money, text } from "@/lib/forms";
+import { hasReference } from "@/lib/labels";
 import { emptyLine, lineSchema, totalCents } from "@/lib/lines";
 import { rupees, toCents } from "@/lib/money";
 import { useItems } from "@/lib/queries";
@@ -30,6 +32,7 @@ const schema = z
     customer_id: z.number().nullable(),
     items: z.array(lineSchema).min(1, "Add at least one item."),
     payment_method: z.enum(["cash", "card", "bank", "credit"]),
+    reference: text(100),
     discount: money,
     note: text(255),
   })
@@ -42,7 +45,7 @@ function SaleForm({ items }: { items: Item[] }) {
   const [problem, setProblem] = useState("");
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { customer_id: Number(params.get("customer")) || null, items: [emptyLine()], payment_method: "cash", discount: "", note: "" },
+    defaultValues: { customer_id: Number(params.get("customer")) || null, items: [emptyLine()], payment_method: "cash", reference: "", discount: "", note: "" },
   });
   const errors = form.formState.errors;
   const [lines, discount, method] = useWatch({ control: form.control, name: ["items", "discount", "payment_method"] });
@@ -52,6 +55,7 @@ function SaleForm({ items }: { items: Item[] }) {
     mutationFn: (values: Values) =>
       api.post<Sale>("/sales", {
         ...values,
+        reference: hasReference(values.payment_method) ? values.reference : "",
         discount: clean(values.discount),
         items: values.items.map((line) => ({ item_id: line.item_id, quantity: line.quantity })),
       }),
@@ -65,8 +69,8 @@ function SaleForm({ items }: { items: Item[] }) {
 
   return (
     <form onSubmit={form.handleSubmit((values) => !save.isPending && save.mutate(values))} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="grid gap-6">
-        <Section title="Items">
+      <div className="grid min-w-0 gap-6">
+        <Section title="Items" description="Add a row for each item being sold.">
           <Controller
             control={form.control}
             name="items"
@@ -82,18 +86,22 @@ function SaleForm({ items }: { items: Item[] }) {
             )}
           />
         </Section>
-        <Section title="Customer and payment">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="sale-customer" label="Customer" error={errors.customer_id?.message} className="sm:col-span-2">
-              <Controller
-                control={form.control}
-                name="customer_id"
-                render={({ field }) => <CustomerPicker id="sale-customer" value={field.value} onChange={field.onChange} walkIn error={errors.customer_id?.message} />}
-              />
-            </Field>
+        {/* Named so that no heading repeats the label of a field inside it. */}
+        <Section title="Who is buying" description="Leave it as a walk-in customer unless the sale is on credit or you want it in their history.">
+          <Field id="sale-customer" label="Customer" error={errors.customer_id?.message}>
+            <Controller
+              control={form.control}
+              name="customer_id"
+              render={({ field }) => <CustomerPicker id="sale-customer" value={field.value} onChange={field.onChange} walkIn error={errors.customer_id?.message} />}
+            />
+          </Field>
+        </Section>
+        <Section title="How they pay">
+          <div className="grid gap-5 sm:grid-cols-2">
             <Field id="sale-method" label="Payment" hint={method === "credit" ? "Nothing is taken now. Record payments on the sale later." : undefined}>
               <MethodSelect id="sale-method" credit {...form.register("payment_method")} />
             </Field>
+            <ReferenceField id="sale-reference" method={method} error={errors.reference?.message} {...form.register("reference")} />
             <Field id="sale-discount" label="Discount (Rs., optional)" error={errors.discount?.message}>
               <Input {...control("sale-discount", errors.discount?.message)} {...form.register("discount")} inputMode="decimal" placeholder="0.00" />
             </Field>

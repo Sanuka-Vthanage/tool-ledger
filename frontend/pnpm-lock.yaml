@@ -8,7 +8,10 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/inter':
+      '@fontsource-variable/geist':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource-variable/geist-mono':
         specifier: ^6.0.1
         version: 6.0.1
       '@hookform/resolvers':
@@ -341,8 +344,11 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/inter@6.0.1':
-    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
+  '@fontsource-variable/geist-mono@6.0.1':
+    resolution: {integrity: sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA==}
+
+  '@fontsource-variable/geist@6.0.1':
+    resolution: {integrity: sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw==}
 
   '@hookform/resolvers@7.1.0':
     resolution: {integrity: sha512-6eJuSJJhkFI/KpnF6JWq71pgF/wxlpRi6TQqit1Nb4wvVT2TteFdk+N5TVxHgRirzYPIPfIcD15H9ROiSmdgEg==}
@@ -3546,7 +3552,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/inter@6.0.1': {}
+  '@fontsource-variable/geist-mono@6.0.1': {}
+
+  '@fontsource-variable/geist@6.0.1': {}
 
   '@hookform/resolvers@7.1.0(ajv-formats@2.1.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)':
     dependencies:

@@ -33,10 +33,10 @@ export function Section({
   const Tag = as;
   return (
     <Tag aria-labelledby={id} className={cn("min-w-0", className)}>
-      <div className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-[13px] text-card-foreground">
+      <div className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2.5">
           <div className="min-w-0 space-y-0.5">
-            <h2 id={id} className="text-sm font-semibold">
+            <h2 id={id} className="text-base font-semibold">
               {title}
             </h2>
             {description && <div className="text-xs text-muted-foreground">{description}</div>}
@@ -52,7 +52,7 @@ export function Section({
 /** Label / value pairs for a summary panel. */
 export function FactList({ items, className, layout = "split" }: { items: ([ReactNode, ReactNode] | [ReactNode, ReactNode, LucideIcon])[]; className?: string; layout?: "split" | "grid" }) {
   return (
-    <dl className={cn("divide-y text-[13px]", className)}>
+    <dl className={cn("divide-y text-sm", className)}>
       {items.map(([k, v, icon], i) =>
         layout === "grid" ? (
           <div key={i} className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">

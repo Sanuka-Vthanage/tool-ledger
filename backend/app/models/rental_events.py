@@ -14,6 +14,7 @@ class RentalReturn(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     rental_id = db.Column(db.Integer, db.ForeignKey("rentals.id"), nullable=False, index=True)
     returned_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    returned_by = db.Column(db.String(120), nullable=True)
     note = db.Column(db.Text, nullable=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     voided = db.Column(db.Boolean, nullable=False, default=False)
@@ -47,6 +48,10 @@ class Payment(db.Model):
     KIND_PAYMENT = "payment"
     KIND_DEPOSIT_HELD = "deposit_held"
     KIND_DEPOSIT_REFUND = "deposit_refund"
+    # Credit handed back to the customer. The amount is negative.
+    KIND_REFUND = "refund"
+    # What counts towards the bill and as income.
+    BILL_KINDS = (KIND_PAYMENT, KIND_REFUND)
 
     id = db.Column(db.Integer, primary_key=True)
     rental_id = db.Column(db.Integer, db.ForeignKey("rentals.id"), nullable=True, index=True)
@@ -55,6 +60,8 @@ class Payment(db.Model):
     method = db.Column(db.String(30), nullable=False)
     department = db.Column(db.String(20), nullable=True, index=True)
     kind = db.Column(db.String(30), nullable=False, default=KIND_PAYMENT)
+    paid_by = db.Column(db.String(120), nullable=True)
+    reference = db.Column(db.String(100), nullable=True)
     paid_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     note = db.Column(db.Text, nullable=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)

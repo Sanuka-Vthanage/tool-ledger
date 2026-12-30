@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { History, Pencil, Plus, Receipt, User, Wrench } from "lucide-react";
+import { Building2, History, Pencil, Plus, Receipt, User, Wrench } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 
 import { useCan } from "@/app/session";
+import { Code } from "@/components/app/Code";
 import { ContactButtons } from "@/components/app/ContactButtons";
 import { Pagination, TableFrame, usePaged } from "@/components/app/DataTable";
 import { DetailHeader } from "@/components/app/DetailHeader";
@@ -29,7 +30,7 @@ import type { CustomerProfile } from "@/lib/types";
 /** The record's number: a link when the user's role may open it. */
 function Ref({ kind, id, children }: { kind: "rental" | "sale"; id: number; children: ReactNode }) {
   const can = useCan();
-  return can(kind === "rental" ? "rentals" : "sales") ? <EntityLink href={`/${kind}s/${id}`}>{children}</EntityLink> : <span className="font-medium">{children}</span>;
+  return can(kind === "rental" ? "rentals" : "sales") ? <EntityLink href={`/${kind}s/${id}`}><Code>{children}</Code></EntityLink> : <span className="font-medium"><Code>{children}</Code></span>;
 }
 
 function ActiveRentals({ profile }: { profile: CustomerProfile }) {
@@ -162,6 +163,13 @@ function HistoryTable({ profile }: { profile: CustomerProfile }) {
   );
 }
 
+/** Details that are filled in. A group with nothing in it is left out, or says so. */
+function Facts({ title, items, empty }: { title: string; items: [string, string | null][]; empty?: string }) {
+  const known = items.filter(([, value]) => value);
+  if (known.length === 0 && !empty) return null;
+  return <Section title={title}>{known.length > 0 ? <FactList items={known} /> : <p className="text-muted-foreground">{empty}</p>}</Section>;
+}
+
 function Profile({ profile }: { profile: CustomerProfile }) {
   const can = useCan();
   const [editing, setEditing] = useState(false);
@@ -179,9 +187,9 @@ function Profile({ profile }: { profile: CustomerProfile }) {
   return (
     <>
       <DetailHeader
-        icon={User}
+        icon={profile.company_name && !profile.name ? Building2 : User}
         title={profile.display_name}
-        meta={[profile.name ? profile.company_name : null, profile.phone]}
+        meta={[profile.name ? profile.company_name : null, profile.phone === profile.display_name ? null : profile.phone]}
         actions={
           <>
             <ContactButtons name={profile.display_name} phone={profile.phone} whatsapp={profile.whatsapp} />
@@ -206,8 +214,8 @@ function Profile({ profile }: { profile: CustomerProfile }) {
         }
       />
       <StatGrid items={stats} />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Tabs defaultValue="out">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <Tabs defaultValue={profile.active_rentals.length > 0 ? "out" : "history"} className="min-w-0">
           <PageTabs
             label="Customer records"
             tabs={[
@@ -228,21 +236,12 @@ function Profile({ profile }: { profile: CustomerProfile }) {
             <HistoryTable profile={profile} />
           </TabsContent>
         </Tabs>
-        <Section title="Details">
-          <FactList
-            items={[
-              ["Phone", profile.phone ?? "—"],
-              ["WhatsApp", profile.whatsapp ?? "—"],
-              ["ID number", profile.id_number ?? "—"],
-              ["Address", profile.address ?? "—"],
-              ["Company", profile.company_name ?? "—"],
-              ["Company address", profile.company_address ?? "—"],
-              ["Site address", profile.site_address ?? "—"],
-              ["Notes", profile.notes ?? "—"],
-              ["Added", showDate(profile.created_at)],
-            ]}
-          />
-        </Section>
+        <div className="grid min-w-0 gap-6">
+          <Facts title="Contact" items={[["Phone", profile.phone], ["WhatsApp", profile.whatsapp], ["ID number", profile.id_number], ["Address", profile.address]]} empty="No contact details yet." />
+          <Facts title="Company" items={[["Name", profile.company_name], ["Address", profile.company_address]]} />
+          <Facts title="Site and notes" items={[["Site address", profile.site_address], ["Notes", profile.notes]]} />
+          <p className="px-1 text-xs text-muted-foreground">Customer since {showDate(profile.created_at)}</p>
+        </div>
       </div>
       {editing && <CustomerDialog customer={profile} onClose={() => setEditing(false)} />}
     </>

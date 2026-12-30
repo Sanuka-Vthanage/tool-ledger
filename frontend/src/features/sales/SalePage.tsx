@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Ban, Banknote, Printer, Receipt } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 
 import { useCan } from "@/app/session";
+import { Code } from "@/components/app/Code";
+import { ContactButtons } from "@/components/app/ContactButtons";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EntityLink } from "@/components/app/EntityCell";
 import { Link } from "@/components/app/Link";
@@ -13,6 +15,7 @@ import { ReasonDialog } from "@/components/app/ReasonDialog";
 import { IconAction } from "@/components/app/RowActions";
 import { FactList, Section } from "@/components/app/Section";
 import { StatusBadge } from "@/components/app/StatusBadge";
+import { StatusStrip, type StripTone } from "@/components/app/StatusStrip";
 import { Summary } from "@/components/app/Summary";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,6 +26,14 @@ import { METHOD_LABELS } from "@/lib/labels";
 import { isPositive, rupees, toCents } from "@/lib/money";
 import type { Payment, Sale } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/** Where the sale stands, in words. */
+function standing(sale: Sale): { title: string; tone: StripTone; detail: string } {
+  const detail = `Sold ${showDateTime(sale.created_at)}`;
+  if (sale.status === "cancelled") return { title: "Cancelled", tone: "default", detail };
+  if (!isPositive(sale.balance)) return { title: "Paid in full", tone: "success", detail };
+  return { title: isPositive(sale.paid) ? "Partly paid" : "Waiting for payment", tone: "warning", detail };
+}
 
 function SaleView({ sale }: { sale: Sale }) {
   const can = useCan();
@@ -37,7 +48,7 @@ function SaleView({ sale }: { sale: Sale }) {
         status={<SaleBadge sale={sale} />}
         meta={[
           sale.customer ? <EntityLink href={`/customers/${sale.customer.id}`}>{sale.customer.display_name}</EntityLink> : "Walk-in customer",
-          showDateTime(sale.created_at),
+          sale.customer && <ContactButtons name={sale.customer.display_name} phone={sale.customer.phone} whatsapp={sale.customer.whatsapp} />,
         ]}
         actions={
           <>
@@ -54,8 +65,16 @@ function SaleView({ sale }: { sale: Sale }) {
           </>
         }
       />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid gap-6">
+      <StatusStrip
+        {...standing(sale)}
+        figures={[
+          { label: "Total", value: rupees(sale.total) },
+          { label: "Paid so far", value: rupees(sale.paid) },
+          { label: "Still owed", value: rupees(sale.balance), tone: owed ? "warning" : "default" },
+        ]}
+      />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="grid min-w-0 gap-6">
           <Section title="Items" flush>
             <Table>
               <TableCaption className="sr-only">Items sold</TableCaption>
@@ -65,7 +84,7 @@ function SaleView({ sale }: { sale: Sale }) {
                   <TableHead scope="col" className="num">
                     Quantity
                   </TableHead>
-                  <TableHead scope="col" className="num">
+                  <TableHead scope="col" className="num hidden sm:table-cell">
                     Unit price
                   </TableHead>
                   <TableHead scope="col" className="num">
@@ -78,10 +97,12 @@ function SaleView({ sale }: { sale: Sale }) {
                   <TableRow key={line.id}>
                     <TableCell>
                       <EntityLink href={`/inventory/${line.item_id}`}>{line.name}</EntityLink>
-                      <p className="text-xs text-muted-foreground">{line.sku}</p>
+                      <p className="text-xs text-muted-foreground">
+                        <Code>{line.sku}</Code>
+                      </p>
                     </TableCell>
                     <TableCell className="num">{line.quantity}</TableCell>
-                    <TableCell className="num">{rupees(line.unit_price)}</TableCell>
+                    <TableCell className="num hidden sm:table-cell">{rupees(line.unit_price)}</TableCell>
                     <TableCell className="num font-medium">{rupees(line.line_total)}</TableCell>
                   </TableRow>
                 ))}
@@ -98,11 +119,11 @@ function SaleView({ sale }: { sale: Sale }) {
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2">
                         <span className={cn("font-medium tabular-nums", payment.voided && "text-muted-foreground line-through")}>{rupees(payment.amount)}</span>
-                        <span className="text-muted-foreground">{METHOD_LABELS[payment.method] ?? payment.method}</span>
+                        <span className="text-muted-foreground">{[METHOD_LABELS[payment.method] ?? payment.method, payment.reference && `Ref ${payment.reference}`].filter(Boolean).join(" · ")}</span>
                         {payment.voided && <StatusBadge tone="muted">Voided</StatusBadge>}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {[showDateTime(payment.paid_at), payment.created_by, payment.note, payment.void_reason && `Voided: ${payment.void_reason}`].filter(Boolean).join(" · ")}
+                        {[showDateTime(payment.paid_at), payment.paid_by && `Paid by ${payment.paid_by}`, payment.created_by && `recorded by ${payment.created_by}`, payment.note, payment.void_reason && `Voided: ${payment.void_reason}`].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     {can("void") && !payment.voided && (
@@ -129,9 +150,11 @@ function SaleView({ sale }: { sale: Sale }) {
           <Section title="Details">
             <FactList
               items={[
+                ["Customer", sale.customer?.display_name ?? "Walk-in customer"],
+                ...(sale.customer?.phone ? [["Phone", sale.customer.phone] as [ReactNode, ReactNode]] : []),
                 ["Payment", METHOD_LABELS[sale.payment_method] ?? sale.payment_method],
                 ["Sold by", sale.created_by ?? "—"],
-                ["Note", sale.note ?? "—"],
+                ...(sale.note ? [["Note", sale.note] as [ReactNode, ReactNode]] : []),
               ]}
             />
           </Section>
@@ -146,6 +169,7 @@ function SaleView({ sale }: { sale: Sale }) {
           done={(amount) => `${amount} received.`}
           amount={sale.balance}
           max={sale.balance}
+          customerId={sale.customer?.id}
           onClose={() => setPaying(false)}
         />
       )}

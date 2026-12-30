@@ -6,7 +6,7 @@ export type TileTone = "neutral" | "brand" | "orange" | "blue" | "green";
 
 const TONES: Record<TileTone, string> = {
   neutral: "border bg-background text-muted-foreground",
-  brand: "border bg-background text-brand",
+  brand: "border bg-background text-brand-strong",
   orange: "border bg-background text-tile-orange-foreground",
   blue: "border bg-background text-tile-blue-foreground",
   green: "border bg-background text-tile-green-foreground",

@@ -20,6 +20,8 @@ type Event = {
   title: string;
   amount?: string;
   body?: ReactNode;
+  /** Who came, for example "Paid by Nimal". */
+  person?: string | false | null;
   by: string | null;
   note: string | null;
   voided: boolean;
@@ -31,6 +33,7 @@ const PAYMENTS: Record<Payment["kind"], { title: string; icon: LucideIcon; tone:
   payment: { title: "Payment", icon: Banknote, tone: "green" },
   deposit_held: { title: "Deposit held", icon: Vault, tone: "blue" },
   deposit_refund: { title: "Deposit given back", icon: Undo2, tone: "neutral" },
+  refund: { title: "Credit given back", icon: Undo2, tone: "neutral" },
 };
 
 /** Everything that happened on a rental, newest first. */
@@ -57,6 +60,7 @@ export function timelineOf(rental: Rental): Event[] {
           ))}
         </ul>
       ),
+      person: event.returned_by && `Brought by ${event.returned_by}`,
       by: event.created_by,
       note: event.note,
       voided: event.voided,
@@ -77,8 +81,9 @@ export function timelineOf(rental: Rental): Event[] {
         icon: kind.icon,
         tone: kind.tone,
         title: payment.kind === "payment" && payment.from_deposit ? "Deposit put towards the bill" : kind.title,
-        amount: payment.kind === "deposit_refund" ? payment.amount.replace("-", "") : payment.amount,
-        body: <span className="text-muted-foreground">{METHOD_LABELS[payment.method] ?? payment.method}</span>,
+        amount: payment.amount.replace("-", ""),
+        body: <span className="text-muted-foreground">{[METHOD_LABELS[payment.method] ?? payment.method, payment.reference && `Ref ${payment.reference}`].filter(Boolean).join(" · ")}</span>,
+        person: payment.paid_by && `${payment.kind === "refund" ? "Given to" : "Paid by"} ${payment.paid_by}`,
         by: payment.created_by,
         note: payment.note,
         voided: payment.voided,
@@ -131,8 +136,9 @@ export function Timeline({ rental, onVoid }: { rental: Rental; onVoid: (action: 
               {event.voided && <StatusBadge tone="muted">Voided</StatusBadge>}
             </p>
             {event.body && <div>{event.body}</div>}
+            {event.person && <p>{event.person}</p>}
             <p className="text-xs text-muted-foreground">
-              {[showDateTime(event.at), event.by, event.note, event.void_reason && `Voided: ${event.void_reason}`].filter(Boolean).join(" · ")}
+              {[showDateTime(event.at), event.by && `recorded by ${event.by}`, event.note, event.void_reason && `Voided: ${event.void_reason}`].filter(Boolean).join(" · ")}
             </p>
           </div>
           {can("void") && !event.voided && <IconAction icon={Ban} tone="danger" label={`Void: ${event.title}, ${showDateTime(event.at)}`} tip="Void" onClick={() => onVoid(event.undo)} />}
@@ -142,7 +148,8 @@ export function Timeline({ rental, onVoid }: { rental: Rental; onVoid: (action: 
         <IconTile icon={PackageCheck} />
         <div className="space-y-0.5">
           <p className="font-medium">Tools taken</p>
-          <p className="text-xs text-muted-foreground">{[showDateTime(rental.rented_out_at), rental.created_by].filter(Boolean).join(" · ")}</p>
+          {rental.taken_by && <p>Taken by {rental.taken_by}</p>}
+          <p className="text-xs text-muted-foreground">{[showDateTime(rental.rented_out_at), rental.created_by && `recorded by ${rental.created_by}`].filter(Boolean).join(" · ")}</p>
         </div>
       </li>
     </ol>

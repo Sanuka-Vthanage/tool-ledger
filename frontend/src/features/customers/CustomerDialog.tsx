@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useSteps, type StepDef } from "@/hooks/use-steps";
 import { api, showServerErrors } from "@/lib/api";
 import { control, text } from "@/lib/forms";
 import { toast } from "@/lib/toast";
@@ -34,6 +35,13 @@ const schema = z
 type Values = z.infer<typeof schema>;
 const FIELDS = ["title", "name", "phone", "whatsapp", "id_number", "address", "company_name", "company_address", "site_address", "notes"] as const;
 
+const STEPS: StepDef<Values>[] = [
+  // The name may stay empty when a company follows, so that rule waits until the customer is saved.
+  { label: "Contact", fields: ["title", "phone", "whatsapp", "id_number"], later: ["name"] },
+  { label: "Company", fields: ["company_name", "company_address"] },
+  { label: "Address and notes", fields: ["address", "site_address", "notes"] },
+];
+
 /** Adds a customer, or edits one. */
 export function CustomerDialog({ customer, name = "", onClose, onSaved }: { customer?: Customer; name?: string; onClose: () => void; onSaved?: (customer: Customer) => void }) {
   const [problem, setProblem] = useState("");
@@ -46,6 +54,7 @@ export function CustomerDialog({ customer, name = "", onClose, onSaved }: { cust
       : { ...(Object.fromEntries(FIELDS.map((field) => [field, ""])) as Values), name: typedPhone ? "" : name, phone: typedPhone ? name : "" },
   });
   const errors = form.formState.errors;
+  const { steps, onInvalid, onServerError } = useSteps(form, STEPS, { free: Boolean(customer), early: true });
   const save = useMutation({
     mutationFn: (values: Values) => (customer ? api.put<WithWarnings<Customer>>(`/customers/${customer.id}`, values) : api.post<WithWarnings<Customer>>("/customers", values)),
     onMutate: () => setProblem(""),
@@ -55,7 +64,10 @@ export function CustomerDialog({ customer, name = "", onClose, onSaved }: { cust
       onSaved?.(saved);
       onClose();
     },
-    onError: (error) => setProblem(showServerErrors(form, error, FIELDS)),
+    onError: (error) => {
+      setProblem(showServerErrors(form, error, FIELDS));
+      onServerError(error);
+    },
   });
 
   const input = (field: (typeof FIELDS)[number], label: string, extra: { type?: string; inputMode?: "tel" } = {}) => (
@@ -79,42 +91,57 @@ export function CustomerDialog({ customer, name = "", onClose, onSaved }: { cust
       busyLabel="Saving…"
       busy={save.isPending}
       error={problem}
-      onSubmit={form.handleSubmit((values) => save.mutate(values))}
+      onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
       size="lg"
+      steps={steps}
     >
-      <FormSection title="Person" columns={2}>
-        <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 sm:col-span-2">
-          <Field id="customer-title" label="Title">
-            <NativeSelect id="customer-title" className="w-full" {...form.register("title")}>
-              <NativeSelectOption value="">None</NativeSelectOption>
-              {TITLES.map((title) => (
-                <NativeSelectOption key={title}>{title}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Field>
-          {input("name", "Name")}
-        </div>
-        {input("phone", "Phone", { inputMode: "tel" })}
-        <div className="grid content-start gap-1">
-          {input("whatsapp", "WhatsApp", { inputMode: "tel" })}
-          {copy("phone", "whatsapp", "Same as phone")}
-        </div>
-        {input("id_number", "ID number")}
-        {input("address", "Address")}
-      </FormSection>
-      <FormSection title="Company" columns={2}>
-        {input("company_name", "Company name")}
-        {input("company_address", "Company address")}
-      </FormSection>
-      <FormSection title="Site and notes" columns={2}>
-        <div className="grid content-start gap-1">
-          {input("site_address", "Site address")}
-          {copy("address", "site_address", "Same as address")}
-        </div>
-        <Field id="customer-notes" label="Notes" error={errors.notes?.message}>
-          <Textarea {...control("customer-notes", errors.notes?.message)} {...form.register("notes")} className="min-h-16" />
-        </Field>
-      </FormSection>
+      {steps.index === 0 && (
+        <>
+          <FormSection title="Who they are" columns={2}>
+            <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 sm:col-span-2">
+              <Field id="customer-title" label="Title">
+                <NativeSelect id="customer-title" className="w-full" {...form.register("title")}>
+                  <NativeSelectOption value="">None</NativeSelectOption>
+                  {TITLES.map((title) => (
+                    <NativeSelectOption key={title}>{title}</NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+              {input("name", "Name")}
+            </div>
+            {input("id_number", "ID number")}
+          </FormSection>
+          <FormSection title="How to reach them" columns={2}>
+            {input("phone", "Phone", { inputMode: "tel" })}
+            <div className="grid content-start gap-1">
+              {input("whatsapp", "WhatsApp", { inputMode: "tel" })}
+              {copy("phone", "whatsapp", "Same as phone")}
+            </div>
+          </FormSection>
+        </>
+      )}
+      {steps.index === 1 && (
+        <FormSection title="Company" description="Only when they buy or rent for a business. Its name and address go on the invoice.">
+          {input("company_name", "Company name")}
+          {input("company_address", "Company address")}
+        </FormSection>
+      )}
+      {steps.index === 2 && (
+        <>
+          <FormSection title="Addresses">
+            {input("address", "Address")}
+            <div className="grid content-start gap-1">
+              {input("site_address", "Site address")}
+              {copy("address", "site_address", "Same as address")}
+            </div>
+          </FormSection>
+          <FormSection title="Anything else">
+            <Field id="customer-notes" label="Notes" hint="For staff. Not printed." error={errors.notes?.message}>
+              <Textarea {...control("customer-notes", errors.notes?.message)} {...form.register("notes")} />
+            </Field>
+          </FormSection>
+        </>
+      )}
     </FormDialog>
   );
 }

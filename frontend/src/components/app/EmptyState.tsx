@@ -36,7 +36,7 @@ export function EmptyState({
         </span>
       )}
       <p className="text-sm font-medium">{title}</p>
-      {children && <div className="max-w-sm text-[13px] text-muted-foreground">{children}</div>}
+      {children && <div className="max-w-sm text-sm text-muted-foreground">{children}</div>}
       {action && <div className="mt-3">{action}</div>}
     </motion.div>
   );

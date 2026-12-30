@@ -18,6 +18,7 @@ from app.services.rentals import (
     record_activity,
     record_payment,
     record_return,
+    refund_credit,
     void_payment,
     void_return,
 )
@@ -80,6 +81,8 @@ def create():
     site_address = body.text("site_address", max_length=1000)
     deposit = body.money("deposit_amount")
     deposit_method = body.choice("deposit_method", PAYMENT_METHODS, default="cash")
+    deposit_reference = body.reference("deposit_reference")
+    taken_by = body.text("taken_by", max_length=120)
     items = [
         {"item_id": row.integer("item_id"), "quantity": row.integer("quantity", minimum=1)}
         for row in body.rows("items", required=True)
@@ -105,6 +108,8 @@ def create():
         site_address=site_address,
         deposit_amount=deposit,
         deposit_method=deposit_method,
+        deposit_reference=deposit_reference,
+        taken_by=taken_by,
         sale_lines=sale_lines,
     )
     return _answer(rental.id, 201)
@@ -130,6 +135,8 @@ def activity(rental_id):
     method = body.choice("method", PAYMENT_METHODS, default="cash")
     return_note = body.text("return_note", max_length=1000)
     payment_note = body.text("payment_note", max_length=1000)
+    person = body.text("person", max_length=120)
+    reference = body.reference()
     body.done()
     record_activity(
         rental,
@@ -140,6 +147,8 @@ def activity(rental_id):
         created_by_id=current_user.id,
         return_note=return_note,
         payment_note=payment_note,
+        person=person,
+        reference=reference,
     )
     return _answer(rental_id, 201)
 
@@ -152,8 +161,9 @@ def add_return(rental_id):
     lines = _return_lines(body, required=True)
     returned_at = body.when("returned_at")
     note = body.text("note", max_length=1000)
+    returned_by = body.text("returned_by", max_length=120)
     body.done()
-    record_return(rental, lines, returned_at, created_by_id=current_user.id, note=note)
+    record_return(rental, lines, returned_at, created_by_id=current_user.id, note=note, returned_by=returned_by)
     return _answer(rental_id, 201)
 
 
@@ -165,8 +175,34 @@ def add_payment(rental_id):
     amount = body.money("amount", required=True, positive=True)
     method = body.choice("method", PAYMENT_METHODS, default="cash")
     note = body.text("note", max_length=1000)
+    paid_by = body.paid_by()
+    reference = body.reference()
     body.done()
-    record_payment(rental, amount, method, created_by_id=current_user.id, note=note)
+    record_payment(
+        rental, amount, method, created_by_id=current_user.id, note=note, paid_by=paid_by, reference=reference
+    )
+    return _answer(rental_id, 201)
+
+
+@bp.post("/rentals/<int:rental_id>/refund-credit")
+@roles_required("rental_clerk")
+def give_back_credit(rental_id):
+    """The whole credit left once every tool is back; the server knows the amount."""
+    _rental(rental_id)
+    body = Body()
+    method = body.choice("method", PAYMENT_METHODS, default="cash")
+    note = body.text("note", max_length=1000)
+    paid_by = body.paid_by()
+    reference = body.reference()
+    body.done()
+    refund_credit(
+        rental_id=rental_id,
+        method=method,
+        created_by_id=current_user.id,
+        paid_by=paid_by,
+        reference=reference,
+        note=note,
+    )
     return _answer(rental_id, 201)
 
 
@@ -193,8 +229,18 @@ def add_deposit(rental_id):
     amount = body.money("amount", required=True, positive=True)
     method = body.choice("method", PAYMENT_METHODS, default="cash")
     note = body.text("note", max_length=1000)
+    paid_by = body.paid_by()
+    reference = body.reference()
     body.done()
-    record_deposit(rental_id=rental_id, amount=amount, method=method, note=note, created_by_id=current_user.id)
+    record_deposit(
+        rental_id=rental_id,
+        amount=amount,
+        method=method,
+        note=note,
+        created_by_id=current_user.id,
+        paid_by=paid_by,
+        reference=reference,
+    )
     return _answer(rental_id, 201)
 
 

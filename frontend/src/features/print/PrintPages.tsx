@@ -136,7 +136,7 @@ function Payments({ payments }: { payments: Payment[] }) {
   const shown = payments.filter((payment) => !payment.voided);
   if (shown.length === 0) return null;
   const label = (payment: Payment) =>
-    payment.kind === "deposit_held" ? "Deposit held" : payment.kind === "deposit_refund" ? "Deposit given back" : payment.from_deposit ? "From deposit" : "Payment";
+    payment.kind === "deposit_held" ? "Deposit held" : payment.kind === "deposit_refund" ? "Deposit given back" : payment.kind === "refund" ? "Credit given back" : payment.from_deposit ? "From deposit" : "Payment";
   return (
     <section className="mt-6 break-inside-avoid">
       <h2 className="pb-1.5 font-semibold">Payments and deposits</h2>
@@ -144,7 +144,8 @@ function Payments({ payments }: { payments: Payment[] }) {
         {shown.map((payment) => (
           <li key={payment.id} className="flex justify-between gap-4 border-b border-neutral-200 py-1.5">
             <span>
-              {label(payment)}, {(METHOD_LABELS[payment.method] ?? payment.method).toLowerCase()} <span className="text-neutral-600">{showDate(payment.paid_at)}</span>
+              {label(payment)}, {(METHOD_LABELS[payment.method] ?? payment.method).toLowerCase()}{" "}
+              <span className="text-neutral-600">{[showDate(payment.paid_at), payment.reference && `Ref ${payment.reference}`, payment.paid_by && `${payment.kind === "refund" ? "to" : "by"} ${payment.paid_by}`].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="whitespace-nowrap tabular-nums">{rupees(payment.amount)}</span>
           </li>
@@ -200,6 +201,7 @@ export function PrintRentalPage() {
             address={data.customer_address}
             facts={[
               ["Taken", showDateTime(data.rented_out_at)],
+              ...(data.taken_by ? ([["Taken by", data.taken_by]] as [string, string][]) : []),
               ["Due back", data.due_at ? showDateTime(data.due_at) : "No due date"],
               ...(data.site_address ? ([["Site", data.site_address]] as [string, string][]) : []),
             ]}
@@ -211,7 +213,7 @@ export function PrintRentalPage() {
                 event.lines.map((line) => ({
                   key: `${event.id}-${line.id}`,
                   name: line.name,
-                  detail: [`Returned ${showDate(event.returned_at)}`, line.condition !== "ok" && `${CONDITION_LABELS[line.condition]}: ${rupees(line.damage_charge)}`].filter(Boolean).join(" · "),
+                  detail: [`Returned ${showDate(event.returned_at)}${event.returned_by ? ` by ${event.returned_by}` : ""}`, line.condition !== "ok" && `${CONDITION_LABELS[line.condition]}: ${rupees(line.damage_charge)}`].filter(Boolean).join(" · "),
                   quantity: line.quantity,
                   price: String(line.days_charged),
                   amount: rupees((toCents(line.charge) ?? 0) + (toCents(line.damage_charge) ?? 0)),

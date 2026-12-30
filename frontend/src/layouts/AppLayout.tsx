@@ -98,7 +98,7 @@ function Crumbs() {
   const parts = pathname.split("/").filter(Boolean);
   return (
     <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap text-[13px]">
+      <BreadcrumbList className="flex-nowrap text-sm">
         {parts.length === 0 && (
           <BreadcrumbItem>
             <BreadcrumbPage className="font-medium">Dashboard</BreadcrumbPage>
@@ -187,7 +187,7 @@ function AccountMenu({ user }: { user: User }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <DropdownMenuLabel>
-            <span className="block text-[13px] font-medium text-foreground">{user.full_name}</span>
+            <span className="block text-sm font-medium text-foreground">{user.full_name}</span>
             <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABELS[user.role]}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -285,7 +285,7 @@ function AppSidebar({ user }: { user: User }) {
           <div className="flex items-center gap-2.5 p-1.5">
             <UserAvatar user={user} className="size-8" />
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-[13px] font-medium">{user.full_name}</p>
+              <p className="truncate text-sm font-medium">{user.full_name}</p>
               <p className="truncate text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</p>
             </div>
           </div>

@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useParams } from "react-router";
 
 import { useCan } from "@/app/session";
+import { Code } from "@/components/app/Code";
 import { Pagination } from "@/components/app/DataTable";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityLink } from "@/components/app/EntityCell";
 import { QueryView } from "@/components/app/QueryView";
 import { FactList, Section } from "@/components/app/Section";
-import { StatGrid } from "@/components/app/StatGrid";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdjustDialog } from "@/features/inventory/AdjustDialog";
@@ -111,7 +111,7 @@ export function ItemPage() {
             icon={Package}
             title={data.name}
             status={<StockBadge item={data} />}
-            meta={[data.sku, data.description]}
+            meta={[<Code>{data.sku}</Code>, data.description]}
             actions={
               can("editStock") && (
                 <>
@@ -127,25 +127,31 @@ export function ItemPage() {
               )
             }
           />
-          <StatGrid
-            items={[
-              { label: "In stock", value: data.stock_on_hand, tone: data.active && data.stock_on_hand === 0 ? "warning" : "default" },
-              { label: "Sale price", value: data.can_sell ? rupees(data.sale_price) : "Not for sale" },
-              { label: "Rent per day", value: data.can_rent ? rupees(data.rent_daily_rate) : "Not for rent" },
-            ]}
-          />
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="grid min-w-0 gap-6 lg:order-last">
+              <Section title="On the shelf">
+                <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", data.active && data.stock_on_hand === 0 && "text-warning-foreground")}>{data.stock_on_hand}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Tools out on rentals are not counted.</p>
+              </Section>
+              <Section title="Selling">
+                {data.can_sell ? <FactList items={[["Sale price", rupees(data.sale_price)]]} /> : <p className="text-muted-foreground">Not for sale.</p>}
+              </Section>
+              <Section title="Renting">
+                {data.can_rent ? (
+                  <FactList
+                    items={[
+                      ["Day", rupees(data.rent_daily_rate)],
+                      ["Week", rupees(data.rent_weekly_rate)],
+                      ["Month", rupees(data.rent_monthly_rate)],
+                      ["Suggested deposit", rupees(data.deposit_amount)],
+                    ]}
+                  />
+                ) : (
+                  <p className="text-muted-foreground">Not for rent.</p>
+                )}
+              </Section>
+            </div>
             <StockHistory item={data} />
-            <Section title="Rental rates">
-              <FactList
-                items={[
-                  ["Day", rupees(data.rent_daily_rate)],
-                  ["Week", rupees(data.rent_weekly_rate)],
-                  ["Month", rupees(data.rent_monthly_rate)],
-                  ["Suggested deposit", rupees(data.deposit_amount)],
-                ]}
-              />
-            </Section>
           </div>
           {dialog === "edit" && <ItemDialog item={data} onClose={() => setDialog(undefined)} />}
           {dialog === "adjust" && <AdjustDialog item={data} onClose={() => setDialog(undefined)} />}

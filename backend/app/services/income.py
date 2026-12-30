@@ -52,11 +52,12 @@ def get_income_report(now=None):
     }
     for payment in Payment.query.filter(
         Payment.voided.is_(False),
-        Payment.kind == Payment.KIND_PAYMENT,
+        Payment.kind.in_(Payment.BILL_KINDS),
         Payment.paid_at.isnot(None),
     ).all():
         amount = _money(payment.amount)
-        if amount <= ZERO:
+        # Zero marks a credit sale. Refunds are negative and lower the day they were given.
+        if amount == ZERO:
             continue
         payment_date = as_utc(payment.paid_at).astimezone(COLOMBO).date()
         if payment_date not in by_date:
@@ -116,6 +117,6 @@ def get_owed_summary(now=None):
 def income_payments_query():
     return Payment.query.filter(
         Payment.voided.is_(False),
-        Payment.kind == Payment.KIND_PAYMENT,
-        Payment.amount > ZERO,
+        Payment.kind.in_(Payment.BILL_KINDS),
+        Payment.amount != ZERO,
     )

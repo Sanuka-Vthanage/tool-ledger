@@ -1,23 +1,29 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Eye, Plus, Printer, Wrench } from "lucide-react";
+import { Plus, Printer, Wrench } from "lucide-react";
 import { useState } from "react";
 
+import { Code } from "@/components/app/Code";
 import { Pagination, TableFrame } from "@/components/app/DataTable";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
+import { FilterTabs } from "@/components/app/FilterTabs";
 import { Link } from "@/components/app/Link";
+import { Owed } from "@/components/app/Owed";
 import { SearchField, Toolbar } from "@/components/app/ListToolbar";
 import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
+import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { StatGrid } from "@/components/app/StatGrid";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RentalBadge } from "@/features/rentals/RentalBadge";
 import { useDebounced, useListParams } from "@/hooks/use-list-params";
 import { api, query } from "@/lib/api";
 import { showDate } from "@/lib/dates";
-import { rupees } from "@/lib/money";
-import type { Page, RentalSummary } from "@/lib/types";
+import { plural } from "@/lib/labels";
+import { isPositive, rupees } from "@/lib/money";
+import type { Dashboard, Page, RentalSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const FILTERS = [
@@ -27,6 +33,23 @@ const FILTERS = [
   { value: "returned_unpaid", label: "Returned, unpaid" },
   { value: "paid", label: "Paid" },
 ];
+
+/** What is out and what is waiting, across every rental. */
+function Figures() {
+  const board = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<Dashboard>("/dashboard") }).data;
+  const late = board?.overdue.length ?? 0;
+  const unpaid = board?.returned_unpaid ?? 0;
+  return (
+    <StatGrid
+      items={[
+        { label: "Rentals out", value: board?.rentals_out ?? "—", hint: board ? plural(board.tools_out, "tool") : "…" },
+        { label: "Overdue", value: board ? late : "—", tone: late > 0 ? "danger" : "default", hint: !board ? "…" : late > 0 ? "Past the due date" : "Nothing is late" },
+        { label: "Returned, unpaid", value: board ? unpaid : "—", tone: unpaid > 0 ? "warning" : "default", hint: !board ? "…" : unpaid > 0 ? "Waiting for payment" : "Nothing is waiting" },
+        { label: "Owed on overdue rentals", value: board ? rupees(board.owed.overdue) : "—", tone: isPositive(board?.owed.overdue) ? "warning" : "default", hint: "Billed so far" },
+      ]}
+    />
+  );
+}
 
 export function RentalsPage() {
   const list = useListParams();
@@ -47,6 +70,7 @@ export function RentalsPage() {
   return (
     <>
       <PageHeader title="Rentals" description="Tools that are out, due back and settled, newest first." actions={add} />
+      <Figures />
       <Toolbar>
         <SearchField
           label="Search by invoice or customer"
@@ -57,25 +81,7 @@ export function RentalsPage() {
           }}
           className="sm:max-w-sm sm:flex-1"
         />
-        <div role="group" aria-label="Show" className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1">
-          {FILTERS.map((filter) => {
-            const on = list.status === filter.value;
-            return (
-              <button
-                key={filter.value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => list.setStatus(filter.value)}
-                className={cn(
-                  "h-7 rounded-md border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-0",
-                  on && "border-border bg-background text-foreground",
-                )}
-              >
-                {filter.label}
-              </button>
-            );
-          })}
-        </div>
+        <FilterTabs label="Show" options={FILTERS} value={list.status} onChange={list.setStatus} />
       </Toolbar>
       <QueryView query={rentals} label="Loading rentals…">
         {(data) =>
@@ -91,48 +97,68 @@ export function RentalsPage() {
             )
           ) : (
             <TableFrame footer={<Pagination paged={list.paged(data.total)} label="Rental pages" noun="rentals" />}>
-              <Table>
-                <TableCaption className="sr-only">Rentals</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">Rental</TableHead>
-                    <TableHead scope="col">Status</TableHead>
-                    <TableHead scope="col" className="hidden lg:table-cell">
-                      Taken
-                    </TableHead>
-                    <TableHead scope="col" className="hidden md:table-cell">
-                      Due
-                    </TableHead>
-                    <TableHead scope="col" className="num hidden sm:table-cell">
-                      Tools out
-                    </TableHead>
-                    <TableHead scope="col" className="num">
-                      Owed
-                    </TableHead>
-                    <ActionsHead className="hidden sm:table-cell" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.items.map((rental) => (
-                    <TableRow key={rental.id}>
-                      <EntityCell icon={Wrench} href={`/rentals/${rental.id}`} sub={rental.customer.display_name} className="max-w-48">
-                        {rental.invoice_no}
-                      </EntityCell>
-                      <TableCell>
-                        <RentalBadge {...rental.totals} />
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground lg:table-cell">{showDate(rental.rented_out_at)}</TableCell>
-                      <TableCell className="hidden text-muted-foreground md:table-cell">{rental.due_at ? showDate(rental.due_at) : "No due date"}</TableCell>
-                      <TableCell className="num hidden sm:table-cell">{rental.totals.items_out}</TableCell>
-                      <TableCell className="num font-medium">{rupees(rental.totals.balance)}</TableCell>
-                      <RowActions className="hidden sm:table-cell">
-                        <IconAction icon={Eye} label={`Open ${rental.invoice_no}`} tip="Open" href={`/rentals/${rental.id}`} />
-                        <IconAction icon={Printer} label={`Print ${rental.invoice_no}`} tip="Print invoice" href={`/rentals/${rental.id}/print`} />
-                      </RowActions>
+              <RecordCards label="Rentals">
+                {data.items.map((rental) => (
+                  <RecordCard
+                    key={rental.id}
+                    href={`/rentals/${rental.id}`}
+                    title={rental.customer.display_name}
+                    sub={<Code>{rental.invoice_no}</Code>}
+                    badge={<RentalBadge {...rental.totals} />}
+                    facts={[
+                      ["Due", rental.due_at ? showDate(rental.due_at) : "No due date"],
+                      ["Owed", <Owed key="owed" amount={rental.totals.balance} />],
+                      ["Taken", showDate(rental.rented_out_at)],
+                      ["Tools out", rental.totals.items_out],
+                    ]}
+                  />
+                ))}
+              </RecordCards>
+              <div className="hidden sm:block">
+                <Table>
+                  <TableCaption className="sr-only">Rentals</TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Customer</TableHead>
+                      <TableHead scope="col">Status</TableHead>
+                      <TableHead scope="col" className="hidden lg:table-cell">
+                        Taken
+                      </TableHead>
+                      <TableHead scope="col">Due</TableHead>
+                      <TableHead scope="col" className="num hidden md:table-cell">
+                        Tools out
+                      </TableHead>
+                      <TableHead scope="col" className="num">
+                        Owed
+                      </TableHead>
+                      <ActionsHead />
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {data.items.map((rental) => (
+                      <TableRow key={rental.id} className="relative">
+                        <EntityCell icon={Wrench} href={`/rentals/${rental.id}`} sub={<Code>{rental.invoice_no}</Code>} stretch>
+                          {rental.customer.display_name}
+                        </EntityCell>
+                        <TableCell>
+                          <RentalBadge {...rental.totals} />
+                        </TableCell>
+                        <TableCell className="hidden text-muted-foreground lg:table-cell">{showDate(rental.rented_out_at)}</TableCell>
+                        <TableCell className={cn(!rental.due_at && "text-muted-foreground", rental.totals.overdue && "font-medium text-destructive")}>
+                          {rental.due_at ? showDate(rental.due_at) : "No due date"}
+                        </TableCell>
+                        <TableCell className="num hidden md:table-cell">{rental.totals.items_out || <span className="text-muted-foreground">0</span>}</TableCell>
+                        <TableCell className="num">
+                          <Owed amount={rental.totals.balance} />
+                        </TableCell>
+                        <RowActions>
+                          <IconAction icon={Printer} label={`Print ${rental.invoice_no}`} tip="Print invoice" href={`/rentals/${rental.id}/print`} />
+                        </RowActions>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </TableFrame>
           )
         }

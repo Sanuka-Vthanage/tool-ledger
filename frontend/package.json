@@ -12,7 +12,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@hookform/resolvers": "^7.1.0",
     "@tanstack/react-query": "^5.109.0",
     "class-variance-authority": "^0.7.1",

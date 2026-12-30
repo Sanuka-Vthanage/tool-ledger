@@ -113,6 +113,8 @@ def payment(row):
         "kind": row.kind,
         "department": row.department,
         "paid_at": when(row.paid_at),
+        "paid_by": row.paid_by,
+        "reference": row.reference,
         "note": row.note,
         "from_deposit": row.source_payment_id is not None,
         "voided": row.voided,
@@ -198,6 +200,7 @@ def rental(row, viewer):
     return {
         **rental_summary(row, viewer, summary),
         "site_address": row.site_address,
+        "taken_by": row.taken_by,
         "note": row.note,
         "suggested_deposit": money(row.deposit_total),
         "created_by": _by(row),
@@ -237,6 +240,7 @@ def rental(row, viewer):
             {
                 "id": event.id,
                 "returned_at": when(event.returned_at),
+                "returned_by": event.returned_by,
                 "note": event.note,
                 "created_by": _by(event),
                 "voided": event.voided,

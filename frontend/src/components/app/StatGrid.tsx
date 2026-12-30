@@ -18,7 +18,7 @@ const TONE = {
 
 const ICON_TONE: Record<TileTone, string> = {
   neutral: "text-muted-foreground",
-  brand: "text-brand",
+  brand: "text-brand-strong",
   orange: "text-tile-orange-foreground",
   blue: "text-tile-blue-foreground",
   green: "text-tile-green-foreground",
@@ -39,7 +39,7 @@ export function StatGrid({ items, className }: { items: Stat[]; className?: stri
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: EASE, delay: Math.min(i, 6) * 0.04 }}
-          className="min-w-0 space-y-1 bg-card px-4 py-3.5"
+          className="min-w-0 space-y-1 bg-card px-4 py-3.5 last:odd:col-span-2 md:last:odd:col-span-1"
         >
           <dt className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
             {s.icon && <s.icon className={cn("size-3.5 shrink-0", ICON_TONE[s.tile ?? "neutral"])} aria-hidden />}

@@ -76,15 +76,6 @@ def _returned_qty(rental_item):
     )
 
 
-def _last_charged_at(rental_item):
-    times = [
-        as_utc(event.returned_at)
-        for event in _active_returns(rental_item.rental)
-        if any(line.rental_item_id == rental_item.id for line in event.lines)
-    ]
-    return max(times) if times else as_utc(rental_item.rental.rented_out_at)
-
-
 def _active_sale_lines(rental):
     return [line for line in rental.sale_lines if not line.voided]
 
@@ -112,13 +103,10 @@ def get_rental_summary(rental, as_of=None):
         remaining_by_line[line.id] = remaining
         items_out += remaining
 
-        last_charged = _last_charged_at(line)
-        previous_days = _ceil_days(rented_out_at, last_charged)
-        current_days = _ceil_days(rented_out_at, max(now, last_charged))
-        if remaining > 0 and current_days > previous_days:
-            rates = _rates_for(line)
-            incremental = _unit_charge(current_days, rates) - _unit_charge(previous_days, rates)
-            running_charge += money(max(ZERO, incremental) * remaining)
+        # Tools still out are charged from the day they went out, whatever came back before them.
+        if remaining > 0:
+            days = _ceil_days(rented_out_at, now)
+            running_charge += money(_unit_charge(days, _rates_for(line)) * remaining)
 
     for event in _active_returns(rental):
         any_returned = True
@@ -127,7 +115,7 @@ def get_rental_summary(rental, as_of=None):
             damage_charges += money(line.damage_charge)
 
     for payment in rental.payments:
-        if not payment.voided and payment.kind == Payment.KIND_PAYMENT:
+        if not payment.voided and payment.kind in Payment.BILL_KINDS:
             paid += money(payment.amount)
 
     rental_charges = money(rental_charges)
@@ -280,7 +268,9 @@ def create_rental(
     site_address=None,
     deposit_amount=None,
     deposit_method="cash",
+    deposit_reference=None,
     sale_lines=None,
+    taken_by=None,
 ):
     """Create an Active rental with a server-generated invoice number."""
 
@@ -296,7 +286,9 @@ def create_rental(
             site_address=site_address,
             deposit_amount=deposit_amount,
             deposit_method=deposit_method,
+            deposit_reference=deposit_reference,
             sale_lines=sale_lines,
+            taken_by=taken_by,
         )
 
     return create_with_invoice(build, "R")
@@ -314,7 +306,9 @@ def _create_rental_with_invoice(
     site_address=None,
     deposit_amount=None,
     deposit_method="cash",
+    deposit_reference=None,
     sale_lines=None,
+    taken_by=None,
 ):
     """Create an Active rental. Bill totals are derived later from return/payment events."""
     if not items:
@@ -339,6 +333,7 @@ def _create_rental_with_invoice(
         created_by_id=created_by_id,
         note=note or None,
         site_address=(site_address or "").strip() or None,
+        taken_by=taken_by or None,
         rental_subtotal=ZERO,
         damage_fee=ZERO,
         late_fee=ZERO,
@@ -402,6 +397,8 @@ def _create_rental_with_invoice(
             paid_at=rental.rented_out_at,
             created_by_id=created_by_id,
             note="Deposit received on rental creation",
+            paid_by=taken_by,
+            reference=deposit_reference,
             commit=False,
         )
 
@@ -410,7 +407,7 @@ def _create_rental_with_invoice(
     return rental
 
 
-def _record_return(rental, lines, returned_at, *, created_by_id, note=None, commit=True):
+def _record_return(rental, lines, returned_at, *, created_by_id, note=None, returned_by=None, commit=True):
     """Record a partial/full return. Charges are computed from snapshots and prior events."""
     rental = _get_rental(rental)
     returned_at = as_utc(returned_at) or datetime.now(timezone.utc)
@@ -447,19 +444,11 @@ def _record_return(rental, lines, returned_at, *, created_by_id, note=None, comm
         ):
             raise ValueError("condition must be ok, damaged, or lost")
 
-        last_charged = _last_charged_at(rental_item)
-        if returned_at <= last_charged:
-            raise ValueError("no new chargeable days for this rental item")
-
-        previous_days = _ceil_days(rented_out_at, last_charged)
-        cumulative_days = _ceil_days(rented_out_at, returned_at)
-        days_charged = cumulative_days - previous_days
+        # Every tool is charged for its full time out, whatever came back before it.
+        days_charged = _ceil_days(rented_out_at, returned_at)
         if days_charged <= 0:
-            raise ValueError("no new chargeable days for this rental item")
-
-        rates = _rates_for(rental_item)
-        unit_charge = _unit_charge(cumulative_days, rates) - _unit_charge(previous_days, rates)
-        charge = money(max(ZERO, unit_charge) * qty)
+            raise ValueError("returned_at must be after rented_out_at")
+        charge = money(_unit_charge(days_charged, _rates_for(rental_item)) * qty)
 
         item = db.session.get(Item, rental_item.item_id)
         default_damage = ZERO
@@ -484,6 +473,7 @@ def _record_return(rental, lines, returned_at, *, created_by_id, note=None, comm
     event = RentalReturn(
         rental=rental,
         returned_at=returned_at,
+        returned_by=returned_by or None,
         note=note or None,
         created_by_id=created_by_id,
     )
@@ -549,8 +539,34 @@ def _record_return(rental, lines, returned_at, *, created_by_id, note=None, comm
     return event
 
 
+def _sales_paid(rental):
+    """What has been paid towards goods sold on the rental, less what was given back for them."""
+    return money(
+        sum(
+            (
+                money(payment.amount)
+                for payment in rental.payments
+                if not payment.voided
+                and payment.kind in Payment.BILL_KINDS
+                and payment.department == StockMovement.DEPT_SALES
+            ),
+            ZERO,
+        )
+    )
+
+
 def _record_payment(
-    rental, amount, method="cash", *, created_by_id, paid_at=None, note=None, sale_id=None, commit=True
+    rental,
+    amount,
+    method="cash",
+    *,
+    created_by_id,
+    paid_at=None,
+    note=None,
+    sale_id=None,
+    paid_by=None,
+    reference=None,
+    commit=True,
 ):
     rental = _get_rental(rental)
     amount = money(amount)
@@ -558,15 +574,12 @@ def _record_payment(
         raise ValueError("payment amount must be positive")
 
     summary = get_rental_summary(rental)
-    if amount > summary["balance"]:
+    # While tools are out more rent is still to come, so extra money is kept as credit for it.
+    if summary["items_out"] == 0 and amount > summary["balance"]:
         raise ValueError(f"payment exceeds balance of {summary['balance']}")
 
     paid_at = as_utc(paid_at) or datetime.now(timezone.utc)
-    sales_paid = sum(
-        (money(p.amount) for p in rental.payments if not p.voided and p.kind == Payment.KIND_PAYMENT and p.department == StockMovement.DEPT_SALES),
-        ZERO,
-    )
-    sales_outstanding = money(max(ZERO, summary["sale_charges"] - sales_paid))
+    sales_outstanding = money(max(ZERO, summary["sale_charges"] - _sales_paid(rental)))
     sales_alloc = money(min(amount, sales_outstanding))
     rental_alloc = money(amount - sales_alloc)
 
@@ -589,10 +602,21 @@ def _record_payment(
                 department=department,
                 kind=Payment.KIND_PAYMENT,
                 paid_at=paid_at,
+                paid_by=paid_by or None,
+                reference=reference or None,
                 note=note or None,
                 created_by_id=created_by_id,
             )
         )
+    _save_group(payments)
+    _sync_rental(rental, paid_at)
+    if commit:
+        db.session.commit()
+    return payments[0]
+
+
+def _save_group(payments):
+    """Saves the parts of one payment so that they are voided together."""
     for payment in payments:
         db.session.add(payment)
     db.session.flush()
@@ -600,18 +624,66 @@ def _record_payment(
     for payment in payments:
         payment.allocation_group_id = group_id
     db.session.flush()
-    _sync_rental(rental, paid_at)
-    if commit:
-        db.session.commit()
-    return payments[0]
 
 
-def record_return(rental, lines, returned_at, *, created_by_id, note=None):
-    return _record_return(rental, lines, returned_at, created_by_id=created_by_id, note=note)
+def refund_credit(*, rental_id, method="cash", created_by_id, paid_by=None, reference=None, note=None):
+    """Record that the credit left on a finished rental was handed back to the customer."""
+    # Lock the rental so that two clicks cannot give the same credit back twice.
+    rental = db.session.get(Rental, int(rental_id), with_for_update=True, populate_existing=True)
+    if rental is None:
+        raise ValueError("rental not found")
+    summary = get_rental_summary(rental)
+    if summary["items_out"] > 0:
+        raise ValueError("credit can be given back once every tool is returned")
+    credit = summary["credit"]
+    if credit <= ZERO:
+        raise ValueError("there is no credit to give back")
+
+    sales_over = max(ZERO, _sales_paid(rental) - summary["sale_charges"])
+    sales_part = money(min(credit, sales_over))
+    now = datetime.now(timezone.utc)
+    refunds = [
+        Payment(
+            rental=rental,
+            amount=-part,
+            method=method or "cash",
+            department=department,
+            kind=Payment.KIND_REFUND,
+            paid_at=now,
+            paid_by=paid_by or None,
+            reference=reference or None,
+            note=note or None,
+            created_by_id=created_by_id,
+        )
+        for department, part in (
+            (StockMovement.DEPT_SALES, sales_part),
+            (StockMovement.DEPT_RENTAL, money(credit - sales_part)),
+        )
+        if part > ZERO
+    ]
+    _save_group(refunds)
+    _sync_rental(rental)
+    db.session.commit()
+    return refunds[0]
+
+
+def record_return(rental, lines, returned_at, *, created_by_id, note=None, returned_by=None):
+    return _record_return(
+        rental, lines, returned_at, created_by_id=created_by_id, note=note, returned_by=returned_by
+    )
 
 
 def record_payment(
-    rental, amount, method="cash", *, created_by_id, paid_at=None, note=None, sale_id=None
+    rental,
+    amount,
+    method="cash",
+    *,
+    created_by_id,
+    paid_at=None,
+    note=None,
+    sale_id=None,
+    paid_by=None,
+    reference=None,
 ):
     return _record_payment(
         rental,
@@ -621,6 +693,8 @@ def record_payment(
         paid_at=paid_at,
         note=note,
         sale_id=sale_id,
+        paid_by=paid_by,
+        reference=reference,
     )
 
 
@@ -636,7 +710,10 @@ def record_activity(
     payment_note=None,
     paid_at=None,
     sale_id=None,
+    person=None,
+    reference=None,
 ):
+    """One visit: tools back, money, or both. `person` is who came, and is kept on both."""
     rental = _get_rental(rental)
     if amount is not None:
         amount = money(amount)
@@ -654,6 +731,7 @@ def record_activity(
                 returned_at,
                 created_by_id=created_by_id,
                 note=return_note,
+                returned_by=person,
                 commit=False,
             )
 
@@ -670,6 +748,8 @@ def record_activity(
                 paid_at=paid_at,
                 note=payment_note,
                 sale_id=sale_id,
+                paid_by=person,
+                reference=reference,
                 commit=False,
             )
 

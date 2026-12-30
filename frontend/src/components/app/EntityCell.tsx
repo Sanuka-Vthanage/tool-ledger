@@ -16,19 +16,22 @@ export function EntityCell({
   children,
   sub,
   className,
+  stretch = false,
 }: {
   icon: LucideIcon;
   href: string;
   children: ReactNode;
   sub?: ReactNode;
   className?: string;
+  /** Makes the whole row open the record; the row needs `relative`. */
+  stretch?: boolean;
 }) {
   return (
     <TableCell className={cn("max-w-72", className)}>
       <div className="flex min-w-0 items-center gap-3">
         <IconTile icon={Icon} />
         <div className="min-w-0">
-          <EntityLink href={href} className="block truncate">
+          <EntityLink href={href} className={cn("block truncate", stretch && "after:absolute after:inset-0")}>
             {children}
           </EntityLink>
           {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
@@ -38,7 +41,7 @@ export function EntityCell({
   );
 }
 
-/** A link to a record in running text or a table: foreground, medium weight, red on hover. */
+/** A link to a record in running text or a table: foreground, medium weight, the accent text colour on hover. */
 export function EntityLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return (
     <Link href={href} className={cn("rounded-sm font-medium text-foreground underline-offset-4 transition-colors hover:text-brand-strong hover:underline", className)}>

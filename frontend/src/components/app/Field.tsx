@@ -30,7 +30,7 @@ export function Field({
 }) {
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
-      <Label htmlFor={id} className="text-xs font-medium text-foreground/80">
+      <Label htmlFor={id} className="text-sm font-medium">
         {label}
       </Label>
       {suffix ? (

@@ -32,7 +32,7 @@ export function ActionsHead({ className }: { className?: string }) {
 export function RowActions({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <TableCell className={cn("w-px text-right", className)}>
-      <div className="flex items-center justify-end gap-1">{children}</div>
+      <div className="relative z-10 flex items-center justify-end gap-1">{children}</div>
     </TableCell>
   );
 }

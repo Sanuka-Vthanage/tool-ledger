@@ -1,18 +1,21 @@
-import { Eye, Package, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { Package, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useCan } from "@/app/session";
+import { Code } from "@/components/app/Code";
 import { Pagination, SortHeader, TableFrame, usePaged, useSorted, type Sort } from "@/components/app/DataTable";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
+import { FilterTabs } from "@/components/app/FilterTabs";
 import { SearchField, Toolbar } from "@/components/app/ListToolbar";
 import { PageHeader } from "@/components/app/PageHeader";
 import { QueryView } from "@/components/app/QueryView";
+import { RecordCard, RecordCards } from "@/components/app/RecordCard";
 import { ActionsHead, IconAction, RowActions } from "@/components/app/RowActions";
+import { StatGrid } from "@/components/app/StatGrid";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCaption, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdjustDialog } from "@/features/inventory/AdjustDialog";
 import { ItemDialog } from "@/features/inventory/ItemDialog";
 import { rupees, toCents } from "@/lib/money";
@@ -44,54 +47,80 @@ function ItemTable({ items, onEdit, onAdjust }: { items: Item[]; onEdit: (item: 
   const paged = usePaged(useSorted(items, sort, sortValue), 25);
   return (
     <TableFrame footer={<Pagination paged={paged} label="Item pages" noun="items" />}>
-      <Table>
-        <TableCaption className="sr-only">Items</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <SortHeader k="name" sort={sort} onSort={setSort}>
-              Item
-            </SortHeader>
-            <SortHeader k="stock" sort={sort} onSort={setSort} className="num">
-              In stock
-            </SortHeader>
-            <SortHeader k="sale" sort={sort} onSort={setSort} className="num hidden md:table-cell">
-              Sale price
-            </SortHeader>
-            <SortHeader k="daily" sort={sort} onSort={setSort} className="num hidden md:table-cell">
-              Rent per day
-            </SortHeader>
-            <th scope="col" className="hidden px-4 text-left text-xs font-medium text-muted-foreground sm:table-cell">
-              Status
-            </th>
-            <ActionsHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {paged.items.map((item) => (
-            <TableRow key={item.id}>
-              <EntityCell icon={Package} href={`/inventory/${item.id}`} sub={item.sku}>
-                {item.name}
-              </EntityCell>
-              <TableCell className="num font-medium">{item.stock_on_hand}</TableCell>
-              <TableCell className="num hidden md:table-cell">{item.can_sell ? rupees(item.sale_price) : <span className="text-muted-foreground">Not for sale</span>}</TableCell>
-              <TableCell className="num hidden md:table-cell">{item.can_rent ? rupees(item.rent_daily_rate) : <span className="text-muted-foreground">Not for rent</span>}</TableCell>
-              <TableCell className="hidden sm:table-cell">
-                <StockBadge item={item} />
-              </TableCell>
-              <RowActions>
-                {can("editStock") ? (
-                  <>
+      <RecordCards label="Items">
+        {paged.items.map((item) => (
+          <RecordCard
+            key={item.id}
+            href={`/inventory/${item.id}`}
+            title={item.name}
+            sub={<Code>{item.sku}</Code>}
+            badge={<StockBadge item={item} />}
+            facts={[
+              ["In stock", <span key="stock" className="font-semibold">{item.stock_on_hand}</span>],
+              ["Sale price", item.can_sell ? rupees(item.sale_price) : "Not for sale"],
+              ["Rent per day", item.can_rent ? rupees(item.rent_daily_rate) : "Not for rent"],
+            ]}
+            action={
+              can("editStock") && (
+                <>
+                  {item.active && (
+                    <Button variant="outline" size="xs" aria-label={`Adjust stock of ${item.name}`} onClick={() => onAdjust(item)}>
+                      <SlidersHorizontal aria-hidden /> Adjust stock
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="xs" aria-label={`Edit ${item.name}`} onClick={() => onEdit(item)}>
+                    <Pencil aria-hidden /> Edit
+                  </Button>
+                </>
+              )
+            }
+          />
+        ))}
+      </RecordCards>
+      <div className="hidden sm:block">
+        <Table>
+          <TableCaption className="sr-only">Items</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <SortHeader k="name" sort={sort} onSort={setSort}>
+                Item
+              </SortHeader>
+              <TableHead scope="col">Status</TableHead>
+              <SortHeader k="stock" sort={sort} onSort={setSort} className="num">
+                In stock
+              </SortHeader>
+              <SortHeader k="sale" sort={sort} onSort={setSort} className="num hidden md:table-cell">
+                Sale price
+              </SortHeader>
+              <SortHeader k="daily" sort={sort} onSort={setSort} className="num hidden md:table-cell">
+                Rent per day
+              </SortHeader>
+              {can("editStock") && <ActionsHead />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {paged.items.map((item) => (
+              <TableRow key={item.id} className="relative">
+                <EntityCell icon={Package} href={`/inventory/${item.id}`} sub={<Code>{item.sku}</Code>} stretch>
+                  {item.name}
+                </EntityCell>
+                <TableCell>
+                  <StockBadge item={item} />
+                </TableCell>
+                <TableCell className="num font-semibold">{item.stock_on_hand}</TableCell>
+                <TableCell className="num hidden md:table-cell">{item.can_sell ? rupees(item.sale_price) : <span className="text-muted-foreground">Not for sale</span>}</TableCell>
+                <TableCell className="num hidden md:table-cell">{item.can_rent ? rupees(item.rent_daily_rate) : <span className="text-muted-foreground">Not for rent</span>}</TableCell>
+                {can("editStock") && (
+                  <RowActions>
                     {item.active && <IconAction icon={SlidersHorizontal} label={`Adjust stock of ${item.name}`} tip="Adjust stock" onClick={() => onAdjust(item)} />}
                     <IconAction icon={Pencil} label={`Edit ${item.name}`} tip="Edit" onClick={() => onEdit(item)} />
-                  </>
-                ) : (
-                  <IconAction icon={Eye} label={`Open ${item.name}`} tip="Open" href={`/inventory/${item.id}`} />
+                  </RowActions>
                 )}
-              </RowActions>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </TableFrame>
   );
 }
@@ -106,6 +135,8 @@ export function InventoryPage() {
     const needle = q.trim().toLowerCase();
     return (items.data ?? []).filter((item) => SHOW[show](item) && `${item.name} ${item.sku}`.toLowerCase().includes(needle));
   }, [items.data, q, show]);
+  const count = (test: (item: Item) => boolean) => items.data?.filter(test).length;
+  const none = count(SHOW.out) ?? 0;
   const add = (
     <Button onClick={() => setDialog({ kind: "new" })}>
       <Plus aria-hidden /> Add item
@@ -115,14 +146,27 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader title="Inventory" description="Everything you sell and rent out, with what is on the shelf now." actions={can("editStock") && add} />
+      <StatGrid
+        items={[
+          { label: "Active items", value: count(SHOW.active) ?? "—" },
+          { label: "None in stock", value: items.data ? none : "—", tone: none > 0 ? "warning" : "default" },
+          { label: "For sale", value: count((item) => item.active && item.can_sell) ?? "—" },
+          { label: "For rent", value: count((item) => item.active && item.can_rent) ?? "—" },
+        ]}
+      />
       <Toolbar>
         <SearchField label="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} className="sm:max-w-md sm:flex-1" />
-        <NativeSelect aria-label="Which items" className="w-full sm:w-44" value={show} onChange={(e) => setShow(e.target.value as Show)}>
-          <NativeSelectOption value="active">Active items</NativeSelectOption>
-          <NativeSelectOption value="out">None in stock</NativeSelectOption>
-          <NativeSelectOption value="inactive">Inactive items</NativeSelectOption>
-          <NativeSelectOption value="all">All items</NativeSelectOption>
-        </NativeSelect>
+        <FilterTabs
+          label="Which items"
+          value={show}
+          onChange={setShow}
+          options={[
+            { value: "active", label: "Active", count: count(SHOW.active) },
+            { value: "out", label: "None in stock", count: count(SHOW.out) },
+            { value: "inactive", label: "Inactive", count: count(SHOW.inactive) },
+            { value: "all", label: "All", count: count(SHOW.all) },
+          ]}
+        />
       </Toolbar>
       <QueryView query={items} label="Loading items…">
         {(all) =>

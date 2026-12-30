@@ -50,6 +50,12 @@ class Body:
             self.fail(field, f"Use at most {max_length} characters.")
         return value
 
+    def paid_by(self):
+        return self.text("paid_by", max_length=120)
+
+    def reference(self, field="reference"):
+        return self.text(field, max_length=100)
+
     def secret(self, field):
         value = self.data.get(field)
         return value if isinstance(value, str) else ""

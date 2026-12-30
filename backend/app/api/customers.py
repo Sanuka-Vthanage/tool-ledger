@@ -7,7 +7,7 @@ from app.api.serializers import money, when
 from app.extensions import db
 from app.models.customer import Customer
 from app.services.auth import roles_required
-from app.services.customers import create_customer, get_customer_profile, search_customers, update_customer
+from app.services.customers import create_customer, get_customer_profile, get_people, search_customers, update_customer
 
 bp = Blueprint("customers", __name__, url_prefix="/customers")
 
@@ -59,6 +59,13 @@ def create():
 def update(customer_id):
     db.session.get(Customer, customer_id) or abort(404)
     return jsonify(_with_warnings(*update_customer(customer_id, **_fields())))
+
+
+@bp.get("/<int:customer_id>/people")
+@roles_required("cashier", "rental_clerk")
+def people(customer_id):
+    db.session.get(Customer, customer_id) or abort(404)
+    return jsonify(get_people(customer_id))
 
 
 @bp.get("/<int:customer_id>")

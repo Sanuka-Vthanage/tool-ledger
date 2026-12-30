@@ -50,7 +50,7 @@ function ToastCard({ t }: { t: ToastItem }) {
         exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
         transition={{ duration: 0.22, ease: EASE }}
         data-kind={t.kind}
-        className="flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-[13px] text-popover-foreground shadow-lg shadow-black/5"
+        className="flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg shadow-black/5"
       >
         <Icon
           aria-hidden

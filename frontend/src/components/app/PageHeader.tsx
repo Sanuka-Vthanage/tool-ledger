@@ -23,8 +23,8 @@ export function PageHeader({
       {typeof title === "string" && <title>{`${title} · ToolLedger`}</title>}
       <div className="min-w-0 space-y-1">
         {eyebrow && <div className="text-xs font-medium text-muted-foreground">{eyebrow}</div>}
-        <h1 className="text-[22px] leading-7 font-semibold tracking-tight text-balance">{title}</h1>
-        {description && <p className="max-w-prose text-[13px] text-muted-foreground">{description}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
+        {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

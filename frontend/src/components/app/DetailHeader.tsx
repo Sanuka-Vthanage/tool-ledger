@@ -34,11 +34,11 @@ export function DetailHeader({
         {Icon && <IconTile icon={Icon} tone="brand" size="lg" />}
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] leading-7 font-semibold tracking-tight text-balance">{title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
             {status}
           </div>
           {facts.length > 0 && (
-            <ul className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+            <ul className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               {facts.map((m, i) => (
                 <li key={i} className="flex items-center gap-2">
                   {i > 0 && <span aria-hidden className="size-1 rounded-full bg-muted-foreground/40" />}

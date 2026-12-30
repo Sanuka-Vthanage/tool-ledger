@@ -33,6 +33,8 @@ class Rental(db.Model):
     payment_method = db.Column(db.String(30), nullable=True)
     note = db.Column(db.String(255), nullable=True)
     site_address = db.Column(db.Text, nullable=True)
+    # Who came for the tools, when it was not the customer in person.
+    taken_by = db.Column(db.String(120), nullable=True)
 
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

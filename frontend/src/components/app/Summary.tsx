@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** Amounts that add up: label on the left, figure on the right, the last one stronger. */
 export function Summary({ rows, total }: { rows: [string, ReactNode][]; total?: [string, ReactNode] }) {
   return (
-    <dl className="space-y-2 text-[13px]">
+    <dl className="space-y-2 text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="flex justify-between gap-4">
           <dt className="text-muted-foreground">{label}</dt>

@@ -75,8 +75,12 @@ test("items and a customer are added", async () => {
   await page.goto("/inventory");
   const add = async (values: Record<string, string>, off?: string) => {
     await page.getByRole("button", { name: "Add item" }).first().click();
-    for (const [label, value] of Object.entries(values)) await dialog().getByLabel(label).fill(value);
-    if (off) await dialog().getByLabel(off).click();
+    // Item and stock, then selling, then renting. Each field is filled in on the step that shows it.
+    for (const step of [["Name", "SKU", "Opening stock"], ["Sale price"], ["Daily rate", "Weekly rate", "Suggested deposit"]]) {
+      if (step[0] !== "Name") await dialog().getByRole("button", { name: "Next" }).click();
+      if (step[0] === "Daily rate" && off) await dialog().getByLabel(off).click();
+      for (const label of step) if (values[label]) await dialog().getByLabel(label).fill(values[label]);
+    }
     await dialog().getByRole("button", { name: "Add item" }).click();
     await expect(dialog()).toBeHidden();
   };
@@ -90,6 +94,9 @@ test("items and a customer are added", async () => {
   await expect(dialog().getByText("Enter a name, a company name or a phone number.")).toBeVisible();
   await dialog().getByLabel("Name", { exact: true }).fill("Nimal Perera");
   await dialog().getByLabel("Phone", { exact: true }).fill("077 123 4567");
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await dialog().getByLabel("Company name").fill("");
+  await dialog().getByRole("button", { name: "Next" }).click();
   await dialog().getByLabel("Site address").fill("Site 4, Galle Road");
   await dialog().getByRole("button", { name: "Add customer" }).click();
   await expect(page.getByRole("link", { name: /Nimal Perera/ }).first()).toBeVisible();
@@ -133,21 +140,27 @@ test("a credit sale is made and paid in two parts, one of which is voided", asyn
 });
 
 test("a rental goes out with goods and a deposit", async () => {
+  const next = () => page.getByRole("button", { name: "Next", exact: true }).click();
   await page.goto("/rentals/new");
+  await next();
+  await expect(page.getByText("Choose a customer.")).toBeVisible();
   await choose(page.getByLabel("Customer", { exact: true }), /Nimal Perera/);
   await expect(page.getByLabel("Site address")).toHaveValue("Site 4, Galle Road");
   await page.getByLabel("Goes out").fill("2026-01-05T09:00");
   await page.getByLabel("Due back").fill("2026-01-04T09:00");
+  await next();
+  await expect(page.getByText("This must be after the tools go out.")).toBeVisible();
+  await page.getByLabel("Due back").fill("2026-01-08T09:00");
+  await next();
   await choose(page.getByRole("combobox", { name: /^Tool 1/ }), /Rotary hammer/);
   await page.getByLabel("Tool 1: quantity").fill("2");
+  await next();
   await page.getByRole("button", { name: "Add item" }).click();
   await choose(page.getByRole("combobox", { name: /^Item 1/ }), /Cutting disc/);
   await page.getByLabel("Item 1: unit price").fill("300");
   await page.getByRole("button", { name: "Use the suggested Rs. 10,000.00" }).click();
   await expect(figure("Summary", "Rent per day")).toHaveText("Rs. 3,000.00");
-  await page.getByRole("button", { name: "Start rental" }).click();
-  await expect(page.getByText("This must be after the tools go out.")).toBeVisible();
-  await page.getByLabel("Due back").fill("2026-01-08T09:00");
+  await next();
   await page.getByRole("button", { name: "Start rental" }).click();
   await expect(page).toHaveURL(/\/rentals\/\d+$/);
   await expect(page.getByText("8 Jan 2026, 09:00", { exact: true })).toBeVisible();
@@ -185,10 +198,13 @@ test("one tool comes back, then the rest is returned and paid", async () => {
 
   await page.getByRole("button", { name: "Return and pay" }).click();
   await dialog().getByLabel("Came back").fill("2026-01-08T09:00");
+  await dialog().getByRole("button", { name: "Next" }).click();
+  await expect(dialog().getByLabel("Pay the full balance")).toBeVisible();
+  await dialog().getByRole("button", { name: "Next" }).click();
   await dialog().getByRole("button", { name: "Save return and payment" }).click();
   await expect(dialog()).toBeHidden();
-  // The pricing rule charges the second tool only for the day after the first return.
-  await expect(figure("Bill", "Billed")).toHaveText("Rs. 5,050.00");
+  // The second tool is charged for its full 3 days out, at 1,500 a day.
+  await expect(figure("Bill", "Billed")).toHaveText("Rs. 8,050.00");
   await expect(figure("Bill", "Owed")).toHaveText("Rs. 0.00");
   await expect(page.getByText("Deposit given back")).toBeVisible();
 });

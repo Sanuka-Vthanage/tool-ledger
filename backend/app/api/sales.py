@@ -27,6 +27,7 @@ def create():
     method = body.choice("payment_method", SALE_METHODS, default="cash")
     discount = body.money("discount", default=0)
     note = body.text("note", max_length=255)
+    reference = body.reference()
     lines = [
         {"item_id": row.integer("item_id"), "quantity": row.integer("quantity", minimum=1)}
         for row in body.rows("items", required=True)
@@ -41,6 +42,7 @@ def create():
         created_by_id=current_user.id,
         note=note,
         discount=discount,
+        reference=reference,
     )
     return jsonify(serializers.sale(sale, current_user)), 201
 
@@ -59,6 +61,16 @@ def pay(sale_id):
     amount = body.money("amount", required=True, positive=True)
     method = body.choice("method", PAYMENT_METHODS, default="cash")
     note = body.text("note", max_length=500)
+    paid_by = body.paid_by()
+    reference = body.reference()
     body.done()
-    record_sale_payment(sale_id=sale_id, amount=amount, method=method, created_by_id=current_user.id, note=note)
+    record_sale_payment(
+        sale_id=sale_id,
+        amount=amount,
+        method=method,
+        created_by_id=current_user.id,
+        note=note,
+        paid_by=paid_by,
+        reference=reference,
+    )
     return jsonify(serializers.sale(sale, current_user)), 201

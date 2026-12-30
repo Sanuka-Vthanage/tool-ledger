@@ -4,12 +4,40 @@ from decimal import Decimal
 from app.extensions import db
 from app.models.customer import Customer
 from app.models.rental import Rental
+from app.models.rental_events import Payment, RentalReturn
 from app.models.sale import Sale
 from app.services.rentals import as_utc, get_rental_summary
 from app.services.sales import get_sale_balance, is_unpaid_credit_sale
 from app.services.rental_pricing import money
 
 ZERO = money(Decimal("0.00"))
+
+
+def get_people(customer_id, limit=20):
+    """Names of people who came for this customer before, the latest first."""
+    of_customer = Rental.customer_id == customer_id
+    seen = (
+        db.session.query(Rental.taken_by, Rental.created_at)
+        .filter(of_customer, Rental.taken_by.isnot(None))
+        .all()
+        + db.session.query(RentalReturn.returned_by, RentalReturn.created_at)
+        .join(Rental)
+        .filter(of_customer, RentalReturn.returned_by.isnot(None), RentalReturn.voided.is_(False))
+        .all()
+        + db.session.query(Payment.paid_by, Payment.created_at)
+        .outerjoin(Rental, Payment.rental_id == Rental.id)
+        .outerjoin(Sale, Payment.sale_id == Sale.id)
+        .filter(
+            db.or_(of_customer, Sale.customer_id == customer_id),
+            Payment.paid_by.isnot(None),
+            Payment.voided.is_(False),
+        )
+        .all()
+    )
+    names = {}
+    for name, _ in sorted(seen, key=lambda row: as_utc(row[1]), reverse=True):
+        names.setdefault(name.casefold(), name)
+    return list(names.values())[:limit]
 
 
 class CustomerValidationError(ValueError):

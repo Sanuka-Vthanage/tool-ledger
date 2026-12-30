@@ -32,7 +32,7 @@ export function AuthBackdrop() {
       <rect width="1440" height="900" className="fill-background" />
       <g mask={`url(#${mask})`}>
         <rect width="1440" height="900" fill={`url(#${dots})`} />
-        {/* One small green mark is the only colour. */}
+        {/* One small yellow mark is the only colour. */}
         <g fill="none" strokeWidth="1.5" className="stroke-foreground">
           <g className="auth-drift">
             <rect x="1120" y="560" width="180" height="180" strokeOpacity="0.16" />

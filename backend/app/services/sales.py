@@ -15,7 +15,9 @@ def _money(value):
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
 
-def create_sale(*, customer_id, items, payment_method, created_by_id, note=None, discount=Decimal("0.00")):
+def create_sale(
+    *, customer_id, items, payment_method, created_by_id, note=None, discount=Decimal("0.00"), reference=None
+):
     """Create a completed sale, its payment row, and stock movements."""
 
     def build(invoice_no):
@@ -88,6 +90,7 @@ def create_sale(*, customer_id, items, payment_method, created_by_id, note=None,
                 department=StockMovement.DEPT_SALES,
                 kind=Payment.KIND_PAYMENT,
                 paid_at=paid_at,
+                reference=(reference or None) if immediate else None,
                 note="Sale payment" if immediate else "Credit sale",
                 created_by_id=created_by_id,
             )
@@ -110,7 +113,9 @@ def get_sale_balance(sale):
     return {"total": total, "paid": paid, "balance": balance, "credit": credit}
 
 
-def record_sale_payment(*, sale_id, amount, method, created_by_id, paid_at=None, note=None):
+def record_sale_payment(
+    *, sale_id, amount, method, created_by_id, paid_at=None, note=None, paid_by=None, reference=None
+):
     """Record money received against a sale that still has a balance."""
     # Lock the sale so two payments taken at the same moment cannot both pass the balance check.
     sale = db.session.get(Sale, int(sale_id), with_for_update=True)
@@ -132,6 +137,8 @@ def record_sale_payment(*, sale_id, amount, method, created_by_id, paid_at=None,
         department=StockMovement.DEPT_SALES,
         kind=Payment.KIND_PAYMENT,
         paid_at=paid_at or datetime.now(timezone.utc),
+        paid_by=paid_by or None,
+        reference=reference or None,
         note=note or None,
         created_by_id=created_by_id,
     )

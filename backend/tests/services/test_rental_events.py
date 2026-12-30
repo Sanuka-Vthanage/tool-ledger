@@ -120,7 +120,7 @@ def test_partial_returns_and_partial_payments(app):
     assert first.lines[0].charge == D("100.00")
     assert _item(app).stock_on_hand == 5
 
-    assert get_rental_summary(rental, _at(app, 3))["running_charge"] == D("50.00")
+    assert get_rental_summary(rental, _at(app, 3))["running_charge"] == D("150.00")
 
     record_payment(rental, D("100.00"), "cash", created_by_id=owner_id)
     summary = get_rental_summary(rental)
@@ -134,11 +134,11 @@ def test_partial_returns_and_partial_payments(app):
         _at(app, 4),
         created_by_id=owner_id,
     )
-    assert second.lines[0].days_charged == 2
-    assert second.lines[0].charge == D("60.00")
+    assert second.lines[0].days_charged == 4
+    assert second.lines[0].charge == D("120.00")
     summary = get_rental_summary(rental)
-    assert summary["billed"] == D("160.00")
-    assert summary["balance"] == D("60.00")
+    assert summary["billed"] == D("220.00")
+    assert summary["balance"] == D("120.00")
 
     third = record_return(
         rental,
@@ -146,25 +146,46 @@ def test_partial_returns_and_partial_payments(app):
         _at(app, 6),
         created_by_id=owner_id,
     )
-    assert third.lines[0].days_charged == 2
-    assert third.lines[0].charge == D("40.00")
+    assert third.lines[0].days_charged == 6
+    assert third.lines[0].charge == D("120.00")
     summary = get_rental_summary(rental)
-    assert summary["billed"] == D("200.00")
+    assert summary["billed"] == D("340.00")
     assert summary["items_out"] == 0
     assert summary["status"] == Rental.STATUS_RETURNED_UNPAID
 
-    record_payment(rental, D("100.00"), "cash", created_by_id=owner_id)
+    record_payment(rental, D("240.00"), "cash", created_by_id=owner_id)
     summary = get_rental_summary(rental)
-    assert summary["billed"] == D("200.00")
-    assert summary["paid"] == D("200.00")
+    assert summary["billed"] == D("340.00")
+    assert summary["paid"] == D("340.00")
     assert summary["balance"] == D("0.00")
     assert summary["status"] == Rental.STATUS_PAID
     assert _item(app).stock_on_hand == 10
 
     charges = sorted(line.charge for line in RentalReturnLine.query.all())
-    assert charges == [D("40.00"), D("60.00"), D("100.00")]
+    assert charges == [D("100.00"), D("120.00"), D("120.00")]
     returned_movements = StockMovement.query.filter_by(reason=StockMovement.REASON_RENT_RETURN).all()
     assert sum(movement.quantity_delta for movement in returned_movements) == 10
+
+
+def test_the_same_tool_can_come_back_twice_on_one_day(app):
+    rental = _rental(app)
+    lines = [{"rental_item_id": _line(app).id, "qty": 5, "condition": "ok"}]
+    for hours in (3, 6):
+        event = record_return(
+            rental, lines, _at(app, 1) + timedelta(hours=hours), created_by_id=app.config["EVENT_OWNER_ID"]
+        )
+        assert event.lines[0].days_charged == 2 and event.lines[0].charge == D("100.00")
+    assert get_rental_summary(rental)["billed"] == D("200.00")
+
+
+def test_a_late_tool_gets_the_weekly_rate_for_its_whole_time_out(app):
+    rental = _rental(app)
+    line = _line(app)
+    line.weekly_rate_snapshot = D("50.00")
+    owner_id = app.config["EVENT_OWNER_ID"]
+    record_return(rental, [{"rental_item_id": line.id, "qty": 9}], _at(app, 2), created_by_id=owner_id)
+    last = record_return(rental, [{"rental_item_id": line.id, "qty": 1}], _at(app, 7), created_by_id=owner_id)
+    assert last.lines[0].charge == D("50.00")
 
 
 def test_over_return_is_rejected(app):
@@ -230,9 +251,6 @@ def test_voids_reverse_balances_and_stock_with_owner_only_audit(app):
         created_by_id=owner_id,
     )
 
-    with pytest.raises(ValueError, match="exceeds balance"):
-        record_payment(rental, D("81.00"), "cash", created_by_id=owner_id)
-
     payment = record_payment(rental, D("80.00"), "cash", created_by_id=owner_id)
 
     with pytest.raises(PermissionError):
@@ -293,9 +311,9 @@ def test_record_activity_rolls_back_return_when_payment_fails(app):
     with pytest.raises(ValueError, match="payment exceeds balance"):
         record_activity(
             rental,
-            [{"rental_item_id": line.id, "qty": 5, "condition": "ok"}],
+            [{"rental_item_id": line.id, "qty": 10, "condition": "ok"}],
             _at(app, 2),
-            amount=D("101.00"),
+            amount=D("201.00"),
             created_by_id=app.config["EVENT_OWNER_ID"],
         )
 

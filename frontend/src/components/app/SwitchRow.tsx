@@ -6,7 +6,7 @@ export function SwitchRow({ id, label, hint, checked, onChange }: { id: string; 
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
       <div className="min-w-0">
-        <Label htmlFor={id} className="text-[13px] font-medium">
+        <Label htmlFor={id} className="text-sm font-medium">
           {label}
         </Label>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

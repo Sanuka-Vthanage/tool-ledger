@@ -35,3 +35,6 @@ const REASONS: Record<string, string> = {
 export const reasonLabel = (reason: string): string => REASONS[reason] ?? reason.replace(/_/g, " ");
 
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** Card and bank payments have a slip or receipt number; cash and credit do not. */
+export const hasReference = (method: string): boolean => method === "card" || method === "bank";

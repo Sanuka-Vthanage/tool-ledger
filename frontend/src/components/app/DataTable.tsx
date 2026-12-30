@@ -107,7 +107,7 @@ export function Pagination({ paged, label = "Pages", noun = "rows", className }:
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <div className="flex items-center gap-2">
           <label htmlFor={sizeId}>Rows per page</label>
-          <NativeSelect id={sizeId} size="sm" value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-18">
+          <NativeSelect id={sizeId} size="sm" value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-20">
             {PAGE_SIZES.map((n) => (
               <NativeSelectOption key={n} value={n}>
                 {n}
@@ -131,12 +131,12 @@ export function Pagination({ paged, label = "Pages", noun = "rows", className }:
               ) : (
                 <li key={n}>
                   <Button
-                    variant={n === page ? "default" : "ghost"}
+                    variant={n === page ? "secondary" : "ghost"}
                     size="icon-xs"
                     aria-label={`Page ${n}`}
                     aria-current={n === page ? "page" : undefined}
                     onClick={() => setPage(n)}
-                    className={cn("min-w-6 tabular-nums", n !== page && "text-foreground")}
+                    className={cn("min-w-7 tabular-nums", n !== page && "text-foreground")}
                   >
                     {n}
                   </Button>

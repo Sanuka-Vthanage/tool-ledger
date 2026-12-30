@@ -80,9 +80,11 @@ export type Payment = {
   id: number;
   amount: Money;
   method: Method;
-  kind: "payment" | "deposit_held" | "deposit_refund";
+  kind: "payment" | "deposit_held" | "deposit_refund" | "refund";
   department: "sales" | "rental" | null;
   paid_at: string;
+  paid_by: string | null;
+  reference: string | null;
   note: string | null;
   from_deposit: boolean;
   voided: boolean;
@@ -163,6 +165,7 @@ export type Condition = "ok" | "damaged" | "lost";
 export type RentalReturn = {
   id: number;
   returned_at: string;
+  returned_by: string | null;
   note: string | null;
   created_by: string | null;
   voided: boolean;
@@ -172,6 +175,7 @@ export type RentalReturn = {
 export type Deposit = Payment & { remaining: Money };
 export type Rental = RentalSummary & {
   site_address: string | null;
+  taken_by: string | null;
   note: string | null;
   suggested_deposit: Money;
   created_by: string | null;
