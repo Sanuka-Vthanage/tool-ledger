@@ -1,0 +1,23 @@
+appId: lk.toolledger.desktop
+productName: ToolLedger
+directories: { output: release, buildResources: build }
+# The app is two bundled files, so no packages are copied in.
+files: ["dist/main.mjs", "dist/preload.cjs", "pages/**", "package.json", "!node_modules"]
+extraResources:
+  - { from: ../server/dist, to: server }
+  - { from: ../frontend/dist, to: web }
+  - { from: dist/app.env, to: app.env }
+electronLanguages: [en-GB, en-US]
+win:
+  target: nsis
+  icon: build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ToolLedger-Setup-${version}.exe
+# Turns off ways to run other code inside the app.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true

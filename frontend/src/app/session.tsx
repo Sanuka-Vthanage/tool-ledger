@@ -19,7 +19,7 @@ type Session = {
 const Context = createContext<Session | null>(null);
 export const ME = ["me"] as const;
 
-/** The server ends a session after this long without use (SESSION_IDLE in backend/config.py). */
+/** The server ends a session after this long without use (see server/src/services/sessions.ts). */
 const IDLE_MS = 2 * 60 * 60_000;
 
 /** Nothing the last person loaded may be shown to the next. The "me" query itself stays, as SessionProvider watches it. */

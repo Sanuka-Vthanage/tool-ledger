@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// 127.0.0.1, not localhost: on Windows localhost can resolve to ::1, where Flask does not listen.
+// 127.0.0.1, not localhost: on Windows localhost can resolve to ::1, where the API does not listen.
 const api = process.env.API_URL ?? "http://127.0.0.1:5000";
 
 export default defineConfig({

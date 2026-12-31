@@ -1,0 +1,33 @@
+{
+  "name": "tool-ledger-server",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "build": "node build.mjs",
+    "lint": "eslint . && tsc",
+    "test": "vitest run",
+    "admin": "tsx src/cli/admin.ts",
+    "seed": "tsx src/cli/seed.ts",
+    "restore": "tsx src/cli/restore.ts",
+    "e2e": "tsx src/cli/e2e.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "mongodb": "^8.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "mongodb-memory-server": "^12.1.0",
+    "tsx": "^4.23.18",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  }
+}

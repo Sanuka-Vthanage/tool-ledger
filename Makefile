@@ -1,90 +1,65 @@
-# Shortcuts for local development. Recipes must work in both sh and cmd.exe (make on Windows).
+# Shortcuts for development. Recipes must work in both sh and cmd.exe (make on Windows).
 .DEFAULT_GOAL := help
-.PHONY: help dev env install up down logs migrate admin seed test e2e lint check prod prod-down
+.PHONY: help dev env install admin seed restore test e2e lint check build desktop installer
 
-ifeq ($(OS),Windows_NT)
-PYTHON := python
-VENV_PY := .venv/Scripts/python.exe
-else
-PYTHON := python3
-VENV_PY := .venv/bin/python
-endif
-
-BACKEND := cd backend && "$(VENV_PY)"
-STAMP := -c "import pathlib, sys; pathlib.Path(sys.argv[1]).touch()"
+STAMP = node -e "require('fs').writeFileSync('$@', '')"
 
 help:
-	@echo make dev       - database in Docker, backend and frontend here with live reload: http://localhost:5173
-	@echo make up        - start only the database
-	@echo make down      - stop the database and keep its data
-	@echo make logs      - follow the database log
-	@echo make migrate   - apply database migrations
-	@echo make admin     - create the local admin account, or reset its password
-	@echo make seed      - fill an empty database with mock data
-	@echo make test      - backend and frontend tests
-	@echo make e2e       - migration tests and browser tests on a throwaway database
+	@echo make dev       - the app in the browser with live reload: http://localhost:5173
+	@echo make desktop   - open the desktop app on this PC, with the development database
+	@echo make installer - build the Windows installer for the shop, from .env.production
+	@echo make admin     - create the admin account in the development database, or reset its password
+	@echo make seed      - fill an empty development database with mock data
+	@echo make restore   - put a backup into an empty database: make restore FILE=backup.json.gz
+	@echo make test      - server and frontend tests
+	@echo make e2e       - browser tests on a throwaway database
 	@echo make lint      - linters and type checks
 	@echo make check     - lint, test and a production build
-	@echo make prod      - build and run everything in Docker: http://localhost:8080
-	@echo make prod-down - stop the production containers and keep their data
 
-dev: env install up migrate
+dev: env install
 	node scripts/dev.mjs
 
-# Creates .env with a random SECRET_KEY; never overwrites an existing one.
+# Never overwrites an existing .env.
 env:
 	@node scripts/env.mjs
 
-install: backend/.venv/.installed frontend/node_modules/.installed
+install: server/node_modules/.installed frontend/node_modules/.installed desktop/node_modules/.installed
 
-backend/.venv/.installed: backend/requirements.txt
-	$(PYTHON) -m venv backend/.venv
-	$(BACKEND) -m pip install --quiet --disable-pip-version-check -r requirements.txt
-	$(BACKEND) $(STAMP) .venv/.installed
+%/node_modules/.installed: %/package.json %/pnpm-lock.yaml
+	pnpm --dir $* install --frozen-lockfile
+	$(STAMP)
 
-frontend/node_modules/.installed: frontend/package.json frontend/pnpm-lock.yaml
-	pnpm --dir frontend install --frozen-lockfile
-	$(PYTHON) $(STAMP) frontend/node_modules/.installed
+admin: env install
+	pnpm --dir server run admin
 
-up: env
-	docker compose up -d --wait db
+seed: env install
+	pnpm --dir server run seed
 
-down:
-	docker compose down
-
-logs:
-	docker compose logs -f db
-
-migrate: install up
-	$(BACKEND) -m flask --app wsgi:app db upgrade
-
-admin: migrate
-	$(BACKEND) dev_admin.py
-
-seed: migrate
-	$(BACKEND) seed.py
+# Into the shop's own database: make restore FILE=... ENV=.env.production
+restore: export ENV_FILE := ../$(or $(ENV),.env)
+restore: install
+	pnpm --dir server run restore "$(FILE)"
 
 test: install
-	$(BACKEND) -m pytest -q
+	pnpm --dir server test
 	pnpm --dir frontend test
 
-# Exported rather than set inline: cmd.exe has no VAR=value prefix. The database is in memory on its own port.
-e2e: export MIGRATION_TEST_DATABASE_URL := postgresql+psycopg2://test:test@localhost:55432/toolledger_test
 e2e: install
-	docker compose --profile test up -d --wait db-test
-	$(BACKEND) -m pytest -q tests/test_migration_postgres.py
 	pnpm --dir frontend e2e
-	docker compose --profile test rm -sf db-test
 
 lint: install
-	$(BACKEND) -m ruff check .
+	pnpm --dir server lint
 	pnpm --dir frontend lint
+	pnpm --dir desktop typecheck
 
-check: lint test
+build: install
+	pnpm --dir server build
 	pnpm --dir frontend build
 
-prod: env
-	docker compose -f docker-compose.prod.yml up -d --build --wait
+check: lint test build
 
-prod-down:
-	docker compose -f docker-compose.prod.yml down
+desktop: env build
+	pnpm --dir desktop start
+
+installer: build
+	pnpm --dir desktop installer

@@ -1,43 +1,28 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.eggs/
-*.log
-
-# Env / secrets
+# Settings with passwords
 .env
 .env.*
 !.env.example
 
-# Virtual env
-.venv/
-venv/
+# Backups hold customer data and password hashes
+toolledger-*.json.gz*
+ToolLedger Backups/
+backup*.sql
+*.dump
 
-# Tests / tooling
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
+# The installer holds the database password: never commit or publish it
+desktop/release/
+*.exe
+
+# Packages, builds and test output
 node_modules/
-
-# IDE/OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Instance / local
-instance/
-*.sqlite3
-
-# Frontend
 dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+*.log
 
-# Database dumps hold customer data and password hashes
-backup*.sql
-*.dump
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

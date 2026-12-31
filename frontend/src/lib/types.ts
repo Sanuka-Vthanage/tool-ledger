@@ -1,4 +1,4 @@
-// The API's responses (backend/app/api/serializers.py). Money is a string with two decimals; times are ISO 8601 UTC.
+// The API's responses (server/src/api/serializers.ts). Money is a string with two decimals; times are ISO 8601 UTC.
 
 export type Role = "owner" | "cashier" | "rental_clerk" | "storekeeper";
 export type Money = string;
@@ -232,22 +232,24 @@ export type Dashboard = {
 export type BackupRun = {
   id: number;
   trigger: "nightly" | "manual";
-  status: "queued" | "running" | "done" | "failed";
+  status: "running" | "done" | "failed";
+  pc: string;
   created_at: string;
   finished_at: string | null;
   size_bytes: number | null;
   error: string | null;
 };
 export type Backups = {
-  /** Whether the server has a Google client id and secret. */
-  configured: boolean;
   /** Hour of the nightly backup, in shop time. */
   hour: number;
+  /** Where this PC saves backups. `missing`: not there right now, such as a USB drive that is not plugged in. */
+  folder: { path: string; missing: boolean } | null;
+  /** Other PCs that make backups too. */
+  others: { pc: string; path: string }[];
+  /** On this PC. */
   in_progress: boolean;
-  /** Asked for, but the backup worker did not pick it up. */
-  stalled: boolean;
-  overdue: boolean;
-  link: { account_email: string | null; folder_url: string; connected_at: string; needs_reconnect: boolean } | null;
+  attention: "failed" | "old" | null;
+  /** From any PC. */
   last_success: BackupRun | null;
   recent: BackupRun[];
 };

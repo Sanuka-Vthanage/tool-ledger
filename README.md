@@ -2,35 +2,45 @@
 
 Sales, rentals and stock management for a single hardware shop that sells and rents construction tools. Two departments, sales and rental, share one system.
 
+It is a Windows app. Every PC that has it works on the same data, which is kept in MongoDB Atlas.
+
+```
+ToolLedger on each PC
+ ├─ window: the React pages (frontend/)
+ └─ background process: the API, for this PC only (server/)  ──>  MongoDB Atlas
+```
+
 | Part | Built with |
 |---|---|
-| Backend (`backend/`) | Flask JSON API, SQLAlchemy, Flask-Migrate, Flask-Login |
-| Frontend (`frontend/`) | React, Vite, TypeScript, Tailwind CSS, shadcn/ui |
-| Database | PostgreSQL 16, in Docker |
-| Backups | Nightly copy to Google Drive (optional) |
+| Desktop app (`desktop/`) | Electron, electron-builder |
+| API (`server/`) | Node.js, TypeScript, Fastify, MongoDB driver |
+| Pages (`frontend/`) | React, Vite, TypeScript, Tailwind CSS, shadcn/ui |
+| Database | MongoDB Atlas |
+| Backups | Nightly copy to a folder, such as a USB drive or a Google Drive folder |
 
-The browser talks to one address. Vite (development) or nginx (production) passes `/api` on to Flask.
+The app needs the internet. Without it, pages say so and offer to try again.
 
 ## Contents
 
 1. [Requirements](#requirements)
 2. [Install Make](#install-make)
-3. [Set up and run](#set-up-and-run)
-4. [Load mock data](#load-mock-data)
-5. [Make commands](#make-commands)
-6. [Environment variables](#environment-variables)
-7. [Google Drive backups](#google-drive-backups)
-8. [Production](#production)
-9. [Troubleshooting](#troubleshooting)
-10. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
+3. [Set up the database](#set-up-the-database)
+4. [Run it for development](#run-it-for-development)
+5. [Build the installer](#build-the-installer)
+6. [Install it in the shop](#install-it-in-the-shop)
+7. [Make commands](#make-commands)
+8. [Settings files](#settings-files)
+9. [Backups](#backups)
+10. [Troubleshooting](#troubleshooting)
+11. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
 
 ## Requirements
+
+For development and for building the installer. The shop's PCs need only Windows 10 or 11.
 
 | Tool | Version | Check with |
 |---|---|---|
 | [Git](https://git-scm.com/downloads) | any recent | `git --version` |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/), or Docker Engine with Compose | any recent | `docker compose version` |
-| [Python](https://www.python.org/downloads/) | 3.12 | `python --version` (`python3` on macOS and Linux) |
 | [Node.js](https://nodejs.org/) | 24 | `node --version` |
 | [pnpm](https://pnpm.io/installation) | 9 | `pnpm --version` |
 | GNU Make | 3.81 or later | `make --version` |
@@ -63,62 +73,58 @@ sudo apt update && sudo apt install make
 
 Open a new terminal afterwards and run `make --version`. The commands work in PowerShell, Command Prompt, Git Bash and any Unix shell.
 
-## Set up and run
+## Set up the database
 
-1. Clone the repository and open its folder:
+Once, in [MongoDB Atlas](https://cloud.mongodb.com/). One cluster holds two databases, which the app creates by itself:
+
+| Database | Used by |
+|---|---|
+| `toolledger_dev` | Development and mock data |
+| `toolledger` | The shop |
+
+1. Create a cluster in the region nearest to the shop. The region decides how fast every page is.
+2. Under **Database Access**, add two users with **Specific Privileges**, not an Atlas admin:
+
+   | User | Privilege |
+   |---|---|
+   | One for development | `readWrite` on database `toolledger_dev` |
+   | One for the shop's app | `readWrite` on database `toolledger` |
+
+   Use long passwords of letters and numbers, as other characters have to be encoded in the address.
+3. Under **Network Access**, add the shop's address if its internet connection has a fixed one. Otherwise `0.0.0.0/0` is needed, and the password is then the only protection.
+4. Under **Connect → Drivers**, copy the address that starts with `mongodb+srv://`.
+
+## Run it for development
+
+1. Clone the repository, open its folder and create the settings file:
 
    ```sh
    git clone git@github.com:Sanuka-Vthanage/tool-ledger.git
    cd tool-ledger
+   make env
    ```
 
-2. Start Docker Desktop and wait until it is running.
-
-3. Start the application:
+2. In `.env`, set `MONGODB_URI` to the address from Atlas, with the development user's name and password in it.
+3. Start it, and open <http://localhost:5173>:
 
    ```sh
    make dev
    ```
 
-   The first run takes a few minutes, because it downloads the packages and the database image.
+   The API and the pages reload when a file is saved. Ctrl+C stops both.
 
-4. Open <http://localhost:5173> and create the owner account. The setup page appears only while there is no owner.
+`make desktop` opens the same thing as the desktop app. It uses the development database too.
 
-`make dev` does the following, and skips what is already done:
-
-1. Creates `.env` from `.env.example`, with a random `SECRET_KEY`. An existing `.env` is never changed.
-2. Installs the Python packages in `backend/.venv` and the Node packages in `frontend/node_modules`.
-3. Starts PostgreSQL in Docker and applies the database migrations.
-4. Runs three processes in one terminal: the API on port 5000, the frontend on port 5173, and the backup worker. The API and the frontend reload when a file is saved.
-
-Press Ctrl+C to stop those processes. The database keeps running until `make down`, and its data is kept either way.
-
-After pulling new changes, run `make dev` again: it installs new packages and applies new migrations.
-
-## Create the admin account
+### Admin account and mock data
 
 ```sh
 make admin
+make seed
 ```
 
-This creates an owner account with full access, username `admin` and password `admin@1234`. It works on a new database and on one already in use, and leaves other accounts and all records as they are. If `admin` already exists, its password is reset and it is made an active owner again.
+`make admin` creates an owner account, username `admin` and password `admin@1234`, or resets its password. Nothing else is changed.
 
-The password is public, so the command refuses to run on a production database.
-
-## Load mock data
-
-Mock data fills the application with about eight weeks of realistic activity: items, customers, sales, and rentals that are out, overdue, returned and paid.
-
-1. Run `make dev`. You do not need to create an owner account first.
-2. In a second terminal, run:
-
-   ```sh
-   make seed
-   ```
-
-3. Reload the page and sign in as `admin` with the password `admin@1234`.
-
-This also runs the same step as `make admin`, and adds one demo account for each staff role. The staff accounts all use the password `demo-pass-1`:
+`make seed` does the same and fills an empty database with about eight weeks of activity: items, customers, sales, and rentals that are out, overdue, returned and paid. It takes a minute or two. It also adds one account per staff role, all with the password `demo-pass-1`:
 
 | Username | Role |
 |---|---|
@@ -126,199 +132,117 @@ This also runs the same step as `make admin`, and adds one demo account for each
 | `demo-rentals` | Rental clerk |
 | `demo-stock` | Storekeeper |
 
-`make seed` refuses to run on a production database, on a database that already has records, or when a demo staff account already exists. To get only an admin account on such a database, run `make admin`.
+These passwords are public, so both commands refuse any database whose name does not end in `_dev`. To start again, drop `toolledger_dev` in Atlas (**Browse Collections**) and run `make seed` again.
 
-To start again, reset the development database. **This permanently deletes everything in it:**
+## Build the installer
 
-```sh
-docker compose down -v
-make dev
-```
+1. Copy `.env.example` to `.env.production` and fill it in with the shop's own database user and `MONGODB_DB=toolledger`. Git ignores this file.
+2. Run:
 
-Then run `make seed` again.
+   ```sh
+   make installer
+   ```
+
+The installer is `desktop/release/ToolLedger-Setup-<version>.exe`.
+
+> **The installer holds the database password.** Anyone who has the file can read it, and with it read, change or delete all of the shop's data, whatever their role in the app. Hand it over privately, only to people who may see everything. Never put it on GitHub, which is public for this project, or on any other public page.
+>
+> If a copy gets out, change the shop user's password in Atlas, update `.env.production`, build a new installer and install it on every PC. Copies with the old password can then no longer connect.
+
+For a new version, raise `version` in `desktop/package.json` first.
+
+## Install it in the shop
+
+1. Run the installer. Windows may say **Windows protected your PC**, because the app has no paid signing certificate. Choose **More info → Run anyway**.
+2. ToolLedger opens by itself, and is on the desktop and in the Start menu.
+3. On the first PC, create the owner account. Do this straight away: until then, whoever opens the app first can. The other PCs show the sign-in page.
+4. As the owner, add the staff under **Staff** and the shop's details under **Settings**.
+
+To update, close ToolLedger and run the new installer over the old one. The data is in Atlas, so nothing is lost. When an update changes how data is stored, older copies ask to be updated instead of saving anything wrong.
 
 ## Make commands
 
-Run these from the project folder, as `make <command>`. `make` on its own lists them. Each command first runs the ones it depends on, so `make seed`, for example, also starts the database and applies migrations.
-
-**Every day**
+Run these from the project folder. `make` on its own lists them. Packages are installed when needed.
 
 | Command | What it does |
 |---|---|
-| `make dev` | Sets up what is missing, then runs the whole application with live reload |
-| `make admin` | Creates the local `admin` account, or resets its password |
+| `make dev` | Runs the app in the browser with live reload |
+| `make desktop` | Builds the desktop app and opens it, with the development database |
+| `make installer` | Builds the Windows installer for the shop |
+| `make admin` | Creates the development `admin` account, or resets its password |
 | `make seed` | Fills an empty development database with mock data |
-| `make down` | Stops the database and keeps its data |
+| `make restore FILE=…` | Puts a [backup](#restore-a-backup) into an empty database |
+| `make lint` | Runs ESLint and the TypeScript type checks |
+| `make test` | Runs the server and frontend tests |
+| `make check` | Runs `lint`, `test` and a build. Use it before opening a pull request |
+| `make e2e` | Runs the browser tests. Stop `make dev` first |
 
-**Database**
+The tests start their own MongoDB on this PC, which the first run downloads. They never use the address in `.env`. Before the first `make e2e`, install its browser: `pnpm --dir frontend exec playwright install chromium`.
 
-| Command | What it does |
-|---|---|
-| `make up` | Starts only the database |
-| `make migrate` | Applies the database migrations |
-| `make logs` | Follows the database log |
+## Settings files
 
-**Checks**
-
-| Command | What it does |
-|---|---|
-| `make lint` | Runs Ruff, ESLint and the TypeScript type check |
-| `make test` | Runs the backend and frontend tests |
-| `make check` | Runs `lint`, `test` and a production build. Use it before opening a pull request |
-| `make e2e` | Runs the migration and browser tests on a throwaway database. Stop `make dev` first |
-
-Before the first `make e2e`, install its browser: `pnpm --dir frontend exec playwright install chromium`.
-
-**Setup** (`make dev` runs these itself)
-
-| Command | What it does |
-|---|---|
-| `make env` | Creates `.env` if there is none |
-| `make install` | Installs the backend and frontend packages |
-
-**Production build**
-
-| Command | What it does |
-|---|---|
-| `make prod` | Builds and runs everything in Docker, on <http://localhost:8080> |
-| `make prod-down` | Stops it and keeps its data |
-
-## Environment variables
-
-Settings are kept in `.env` in the project folder. It is ignored by Git and must never be committed. Restart the application after a change.
+`.env` is for development, `.env.production` for the installer. Both are ignored by Git and must never be committed. After a change, restart `make dev`, or build and install a new installer.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `SECRET_KEY` | Signs the session cookies | Random, made by `make dev` |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database name and sign-in | `toolledger` |
-| `DATABASE_URL` | Database address in development. Must match the three above | Local database |
+| `MONGODB_URI` | Address of the database, with its username and password | None, required |
+| `MONGODB_DB` | Name of the database: `toolledger_dev` or `toolledger` | `toolledger_dev`. Required for the installer |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | Printed on invoices until the owner saves the shop details in Settings | Empty |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Turn on [Google Drive backups](#google-drive-backups) | Empty (off) |
 | `BACKUP_HOUR` | Hour of the nightly backup, 0 to 23, in shop time (Asia/Colombo) | `22` |
-| `PUBLIC_URL` | The address people open the application at | `http://localhost:5173` in development, `http://localhost:8080` with `make prod` |
-| `WEB_PORT` | Port of the production build | `8080` |
-| `COOKIE_SECURE` | `0` allows sign-in to the production build over plain HTTP. For local trials only | `1` |
-| `TRUSTED_PROXIES` | Number of proxies in front of the API in production | `1` |
 
-The database name and sign-in take effect only when the database is first created. Changing them later does not change an existing database.
+## Backups
 
-## Google Drive backups
+The app saves a copy of all shop data to a folder on the PC. Atlas cannot save to Google Drive by itself, and free Atlas clusters have no backups of their own, so set this up on at least one PC.
 
-The owner links a Google Drive in the application, and the whole database is saved there every night at 22:00 shop time. A missed night is caught up when the application is running again. The newest 30 backups are kept, plus the first of each month for 12 months.
+1. In the desktop app, sign in as the owner and go to **Settings → Backups**.
+2. Choose **Choose folder** and pick a place. A folder named `ToolLedger Backups` is made there, and the first backup is saved at once:
 
-Backups are optional: without the setup below, everything else works.
-
-> **Backups are not encrypted.** They hold customer details and password hashes. Use a Google account that only the owner can open, with 2-Step Verification turned on.
-
-### 1. Create a Google Cloud project
-
-1. Sign in to the [Google Cloud Console](https://console.cloud.google.com/).
-2. Open the project list at the top of the page, choose **New project**, name it `ToolLedger` and create it.
-3. Make sure the new project is selected for the steps that follow.
-
-### 2. Turn on the Google Drive API
-
-1. Go to **APIs & Services → Library**.
-2. Search for **Google Drive API**, open it and choose **Enable**.
-
-### 3. Set up the consent screen
-
-This is the page Google shows the owner when they link their Drive.
-
-1. Go to **Google Auth Platform → Branding** and choose **Get started**.
-2. Enter `ToolLedger` as the app name, and a support email.
-3. For the audience, choose **External**.
-4. Enter a contact email, accept the policy and choose **Create**.
-5. Go to **Data Access → Add or remove scopes**, add `https://www.googleapis.com/auth/drive.file` and save. This permission covers only files that ToolLedger creates, not the rest of the Drive.
-6. Go to **Audience** and choose **Publish app**, so that the status is **In production**.
-
-Do not skip the last step. While the status is **Testing**, Google ends the link after 7 days and backups stop.
-
-### 4. Create the client ID and secret
-
-1. Go to **Google Auth Platform → Clients** and choose **Create client**.
-2. Choose **Web application** as the type and name it `ToolLedger`.
-3. Under **Authorized redirect URIs**, add each address the application runs at:
-
-   | Where | Redirect URI |
+   | Where | How |
    |---|---|
-   | Development (`make dev`) | `http://localhost:5173/api/v1/backups/google/callback` |
-   | Local production build (`make prod`) | `http://localhost:8080/api/v1/backups/google/callback` |
-   | Live site | `https://your-domain/api/v1/backups/google/callback` |
+   | Google Drive | Install [Google Drive for desktop](https://www.google.com/drive/download/) on the PC and sign in. Then pick a folder in its drive, for example in `G:\My Drive` |
+   | USB drive | Plug it in and pick the drive |
 
-4. Choose **Create**, and copy the client ID and the client secret straight away. Google shows the full secret only once.
+After that:
 
-Google accepts HTTPS addresses and `localhost` only. An address such as `http://192.168.1.10` is refused. Without a domain, link the Drive once from a browser on the server itself, at its `localhost` address.
+- **Back up now** makes one at any time. When it says **Saved**, a USB drive can be ejected and taken out.
+- One is also made every night at 22:00 shop time while the app is open. A missed night is caught up the next time it opens.
+- While a USB drive is not plugged in, the nightly backup waits, and is made within a minute after it is back. ToolLedger never writes to another drive, as that has no `ToolLedger Backups` folder. To take turns with two drives, choose the folder once on each.
+- **Settings** in the menu gets a red mark when a backup failed, or when there has been none for a week.
+- The newest 30 are kept, plus the first of each month for 12 months. Only backups that this PC made are deleted.
 
-### 5. Add them to ToolLedger
+With a Google Drive folder, ToolLedger knows only that the file was saved on the PC. Google's own app uploads it, so look in Google Drive now and then.
 
-1. Put both values in `.env`. If the lines are missing, add them:
-
-   ```ini
-   GOOGLE_CLIENT_ID=your-client-id
-   GOOGLE_CLIENT_SECRET=your-client-secret
-   ```
-
-2. On a live site, also set its address: `PUBLIC_URL=https://your-domain`.
-3. Restart: stop `make dev` with Ctrl+C and run it again, or run `make prod`.
-
-### 6. Link the Drive
-
-1. Open the application at the address in `PUBLIC_URL` (in development, <http://localhost:5173>) and sign in as the owner.
-2. Go to **Settings → Backups** and choose **Connect Google Drive**.
-3. Choose the Google account and allow access.
-
-The first backup starts within a minute, in a folder named `ToolLedger Backups`. Settings shows the last backup, recent backups and any errors. **Back up now** makes one at any time.
-
-Failed backups are shown only in Settings, so look there regularly. The reason is also in the log: the `backup` lines of `make dev`, or in production:
-
-```sh
-docker compose -f docker-compose.prod.yml logs backup
-```
-
-Backups are made by a separate process, `flask backup-worker`. `make dev` and the production `backup` service each start one. Never run more than one for the same database.
+> **Backups are not encrypted.** They hold customer details and password hashes. Keep USB drives somewhere safe, and use a Google account that only the owner can open.
 
 ### Restore a backup
 
-This replaces everything in the production database. Download the file from Google Drive as `restore.dump`, then, in the project folder:
+A backup goes only into a database without records, so nothing is ever overwritten by accident.
 
-```
-docker compose -f docker-compose.prod.yml up -d --wait db
-docker compose -f docker-compose.prod.yml stop frontend backend backup
-docker compose -f docker-compose.prod.yml cp restore.dump db:/tmp/restore.dump
-docker compose -f docker-compose.prod.yml exec db sh -c 'dropdb --if-exists --force -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore --no-owner --exit-on-error -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restore.dump && rm /tmp/restore.dump'
-make prod
-```
+1. Copy the backup file into the project folder.
+2. Close ToolLedger on every PC.
+3. If `toolledger` still has records, first make sure that you no longer need them, then drop it in Atlas (**Browse Collections**). **This cannot be undone.**
+4. Run:
 
-Newer migrations are applied on start. Everyone has to sign in again, and Google Drive has to be connected again: neither sessions nor the key to the Drive are in a backup. Try a restore now and then: a backup is only proven once it has been restored.
+   ```sh
+   make restore FILE=toolledger-2027-01-31-2200-31.json.gz ENV=.env.production
+   ```
 
-## Production
+Everyone has to sign in again, and each PC's backup folder has to be chosen again.
 
-`docker-compose.prod.yml` runs PostgreSQL, the API (gunicorn), the backup worker, and nginx with the built frontend. It has its own database, separate from development.
-
-To try it on your own PC, set `COOKIE_SECURE=0` in `.env`, run `make prod` and open <http://localhost:8080>.
-
-Before going live:
-
-- Set a strong `SECRET_KEY` and `POSTGRES_PASSWORD` before the first start. The API refuses to start with the example key.
-- Put an HTTPS proxy in front, and keep `COOKIE_SECURE=1`: the sign-in cookie is only sent over HTTPS. Turn on HSTS in the proxy.
-- With that proxy, set `TRUSTED_PROXIES=2`, so that sign-in limits see each visitor's own address. The proxy must add to `X-Forwarded-For`.
-- Set `PUBLIC_URL` to the live address, and set up [Google Drive backups](#google-drive-backups).
-- Create the owner account before others can reach the site: until then, anyone who opens it can.
-- Never commit database dumps. They hold customer details and password hashes.
+Try a restore now and then, as a backup is only proven once it has been restored. Without `ENV=…` it goes into the development database.
 
 ## Troubleshooting
 
 | Problem | Solution |
 |---|---|
 | `make` is not recognized | [Install Make](#install-make), then open a new terminal |
-| Cannot connect to the Docker daemon | Start Docker Desktop and wait until it is running |
-| Port 5432 is already in use | Stop the other PostgreSQL on this PC, then run `make dev` again |
+| "MONGODB_URI is not set" | Fill it in in `.env` |
+| "The shop's data could not be reached" | Check the internet connection. If that works, check **Network Access** in Atlas, and that the database user's password has not changed |
+| "This version of ToolLedger is too old for the shop's data" | Install the newest version on this PC |
+| "Another program is using port 47600" | Restart the PC |
 | Port 5000 or 5173 is already in use | Another `make dev` may still be running. Stop it, or the program using the port |
-| Signing in does not work with `make prod` on plain HTTP | Set `COOKIE_SECURE=0` in `.env` and run `make prod` again. Never do this on a live site |
-| "Google Drive is not set up on the server yet" | Add both Google values to `.env` and restart |
-| Google shows `redirect_uri_mismatch` | The redirect URI in Google must match `PUBLIC_URL` exactly, followed by `/api/v1/backups/google/callback`. A change can take from 5 minutes to a few hours to apply |
-| Google Drive has to be linked again every 7 days | Publish the app: [step 3](#3-set-up-the-consent-screen) |
+| Something else goes wrong in the app | The log is in `%APPDATA%\ToolLedger\data\toolledger.log`. It holds no passwords |
+| "The backup folder is not there right now" | Plug in the USB drive, or start Google Drive for desktop. If the drive has a new letter, choose the folder again |
 
 ## Roles
 
@@ -331,10 +255,13 @@ Everyone can see the dashboard and the inventory.
 
 ## Sign-in and security
 
-- A session ends after 2 hours without use, and 12 hours after signing in at the latest (`backend/config.py`). Sessions are kept in the database, so signing out, a new password or a deactivated account ends them at once.
-- 5 wrong passwords for one account from one address, or 30 from one address, block sign-in there for up to 15 minutes.
-- Rentals, sales, customers and items have a random `public_id`, which is their `id` in addresses and in the API. The numeric ids stay in the database.
-- nginx sends a Content-Security-Policy: scripts must be files of the app, never inline.
+- A session ends after 2 hours without use, 12 hours after signing in at the latest, and when the app is closed. Sessions are kept in the database, so signing out, a new password or a deactivated account ends them at once.
+- 5 wrong passwords for one account from one PC, or 30 from one PC, block sign-in there for up to 15 minutes.
+- Roles are checked by the API on the PC itself. They protect against mistakes and curiosity, not against someone who takes the database password out of the installer.
+- The API listens on `127.0.0.1` only, so other devices on the network cannot reach it.
+- The window runs in Electron's sandbox and shows only ToolLedger. Other links open in the normal browser.
+- Rentals, sales, customers and items have a random `public_id`, which is their `id` in addresses and in the API.
+- A Content-Security-Policy is sent with every page: scripts must be files of the app, never inline.
 
 ## Messages to the user
 
@@ -345,9 +272,10 @@ Everyone can see the dashboard and the inventory.
 
 ## Business rules
 
-- Money uses `Decimal` / `Numeric(12,2)` only. The API sends it as text, such as `"1500.00"`.
+- Money is whole cents, never floats. The API sends it as text, such as `"1500.00"`.
 - Times are stored in UTC and shown in shop time (Asia/Colombo).
-- Every stock change creates a `stock_movements` row (`app/services/inventory.py`).
+- Every change is saved completely or not at all, and changes happen one at a time across all PCs. So two people cannot sell the same last item, and invoice numbers have no gaps.
+- Every stock change creates a `stock_movements` record (`server/src/services/inventory.ts`).
 - Every transaction has a department: `sales` or `rental`.
 - Rent is the cheapest mix of day, week and month rates, charged when tools are returned.
 - A deposit is held for the customer. It is not income until it is put towards the bill, and what is left is given back once every tool is returned.
@@ -357,12 +285,14 @@ Everyone can see the dashboard and the inventory.
 
 | Folder | Contents |
 |---|---|
-| `backend/app/api/` | Routes under `/api/v1`, kept thin |
-| `backend/app/services/` | Business logic |
-| `backend/app/models/`, `backend/migrations/` | Database models and migrations |
-| `backend/tests/` | Backend tests (pytest) |
+| `server/src/api/` | Routes under `/api/v1`, kept thin |
+| `server/src/services/` | Business logic |
+| `server/src/db/` | Database connection, transactions and record types |
+| `server/src/cli/` | `make admin`, `make seed`, `make restore` and the server for `make e2e` |
+| `server/tests/` | Server tests (Vitest) |
 | `frontend/src/features/` | One folder per screen area |
 | `frontend/src/components/ui/` | shadcn/ui components |
 | `frontend/src/components/app/` | Shared parts built on them |
 | `frontend/e2e/` | Browser tests (Playwright) |
+| `desktop/src/` | The Electron app |
 | `scripts/` | Helpers for `make env` and `make dev` |

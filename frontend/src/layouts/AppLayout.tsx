@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/sidebar";
 import { AccountMenu } from "@/layouts/AccountMenu";
 import { api } from "@/lib/api";
-import type { Role, User } from "@/lib/types";
+import type { Backups, Role, User } from "@/lib/types";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; area?: Area };
 
@@ -127,6 +127,11 @@ function AppSidebar({ user }: { user: User }) {
     enabled: can(user.role, "rentals"),
     refetchInterval: 5 * 60_000,
   });
+  const backups = useQuery({ queryKey: ["backups"], queryFn: () => api.get<Backups>("/backups"), enabled: user.role === "owner", refetchInterval: 5 * 60_000 });
+  const badges: Record<string, { text: string | number; meaning: string } | false> = {
+    "/rentals": (overdue.data?.count ?? 0) > 0 && { text: overdue.data?.count ?? 0, meaning: "overdue" },
+    "/settings": Boolean(backups.data?.attention) && { text: "!", meaning: "backups need attention" },
+  };
   // On a phone the navigation is a sheet over the page: close it once a destination is chosen.
   const close = () => isMobile && setOpenMobile(false);
   const create = CREATE.filter(allowed(user.role));
@@ -172,7 +177,7 @@ function AppSidebar({ user }: { user: User }) {
                 <SidebarMenu>
                   {group.items.map((item) => {
                     const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    const late = item.href === "/rentals" ? (overdue.data?.count ?? 0) : 0;
+                    const badge = badges[item.href];
                     return (
                       <SidebarMenuItem key={item.href}>
                         <SidebarMenuButton asChild isActive={active} tooltip={item.label} className={active ? "font-semibold data-active:bg-sidebar-active data-active:text-sidebar-active-foreground [&>svg]:text-current" : undefined}>
@@ -181,10 +186,10 @@ function AppSidebar({ user }: { user: User }) {
                             <span>{item.label}</span>
                           </Link>
                         </SidebarMenuButton>
-                        {late > 0 && (
+                        {badge && (
                           <SidebarMenuBadge className="rounded-full border border-destructive/30 bg-background px-1.5 text-2xs font-semibold text-destructive peer-hover/menu-button:text-destructive peer-data-active/menu-button:text-destructive">
-                            {late}
-                            <span className="sr-only"> overdue</span>
+                            {badge.text}
+                            <span className="sr-only"> {badge.meaning}</span>
                           </SidebarMenuBadge>
                         )}
                       </SidebarMenuItem>

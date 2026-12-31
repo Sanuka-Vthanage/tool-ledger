@@ -1,18 +1,15 @@
-// Runs the backend (restarts on save), the backup worker and the frontend (hot reload) in one terminal. Ctrl+C stops them all.
+// Runs the API (restarts on save) and the frontend (hot reload) in one terminal. Ctrl+C stops them both.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const require = createRequire(resolve("frontend/package.json"));
 const { concurrently } = require("concurrently");
-const python = resolve("backend", process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
 
 console.log("\n  ToolLedger: http://localhost:5173  (API on http://127.0.0.1:5000)\n");
 
 const { result } = concurrently(
   [
-    { name: "api", command: `"${python}" -m flask --app wsgi:app run --debug --port 5000`, cwd: resolve("backend"), prefixColor: "yellow" },
-    // Makes backups once Google Drive is linked. Uses the pg_dump in the database container, so none is needed on this PC.
-    { name: "backup", command: `"${python}" -m flask --app wsgi:app backup-worker`, cwd: resolve("backend"), prefixColor: "magenta", env: { PG_DUMP: "docker compose exec -T db pg_dump" } },
+    { name: "api", command: "pnpm dev", cwd: resolve("server"), prefixColor: "yellow" },
     { name: "web", command: "pnpm dev", cwd: resolve("frontend"), prefixColor: "cyan" },
   ],
   { prefix: "name", killOthersOn: ["failure", "success"] },

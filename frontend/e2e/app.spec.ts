@@ -1,3 +1,7 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
@@ -254,13 +258,33 @@ test("the owner changes the shop details, and invoices show them", async () => {
   await expect(page.getByText("Perera Tools")).toBeVisible();
 });
 
-test("backups say when the server is not set up for them", async () => {
-  await page.goto("/settings?drive=failed");
+test("the owner chooses a backup folder, and the first backup is saved there", async ({ browser }) => {
+  await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
-  await expect(page.getByText("Google Drive is not set up on the server yet.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect Google Drive" })).toHaveCount(0);
-  await expect(page.getByText("Google Drive could not be connected. Try again.").first()).toBeVisible();
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText("Open the ToolLedger app on this PC to choose a folder.")).toBeVisible();
+
+  // Stands in for the desktop app, whose own window for picking a folder cannot be used here.
+  const usb = mkdtempSync(join(tmpdir(), "toolledger-usb-"));
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  try {
+    await context.addInitScript((path) => Object.assign(window, { toolledger: { chooseFolder: async () => path } }), usb);
+    const app = await context.newPage();
+    await app.goto("/settings");
+    await app.getByRole("button", { name: "Choose folder" }).click();
+    await expect(app.getByText("Saved", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    expect(readdirSync(join(usb, "ToolLedger Backups"))).toEqual([expect.stringMatching(/^toolledger-.*\.json\.gz$/)]);
+
+    rmSync(usb, { recursive: true });
+    await app.reload();
+    await expect(app.getByText("The backup folder is not there right now.")).toBeVisible();
+    await expect(app.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    await app.getByRole("button", { name: "Turn off" }).click();
+    await app.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click();
+    await expect(app.getByRole("button", { name: "Choose folder" })).toBeVisible();
+  } finally {
+    await context.close();
+    rmSync(usb, { recursive: true, force: true });
+  }
 });
 
 test("each role sees only its own pages", async ({ browser }) => {
