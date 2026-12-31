@@ -59,7 +59,7 @@ function SaleView({ sale }: { sale: Sale }) {
           <>
             <Button asChild variant="outline">
               <Link href={`/sales/${sale.id}/print`}>
-                <Printer aria-hidden /> Print invoice
+                <Printer aria-hidden /> Print or send invoice
               </Link>
             </Button>
             {owed && (

@@ -253,7 +253,7 @@ function RentalView({ rental }: { rental: Rental }) {
     ...(isOut ? [{ label: "Take payment", icon: Banknote, onSelect: () => setDialog({ kind: "pay" }) }] : []),
     ...(sellable ? [{ label: "Sell an item", icon: ShoppingCart, onSelect: () => setDialog({ kind: "sell" }) }] : []),
     { label: "Hold deposit", icon: Vault, onSelect: () => setDialog({ kind: "hold" }) },
-    { label: "Print invoice", icon: Printer, href: `/rentals/${rental.id}/print` },
+    { label: "Print or send invoice", icon: Printer, href: `/rentals/${rental.id}/print` },
   ];
   const rows: [string, string][] = [
     ["Rent", rupees(totals.rental_charges)],

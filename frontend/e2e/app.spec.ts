@@ -232,6 +232,49 @@ test("invoices show the shop, the lines and the balance", async () => {
   await expect(page.getByText("Cutting disc")).toBeVisible();
 });
 
+test("an invoice is sent on WhatsApp, to the phone number when there is no other", async ({ browser }) => {
+  const send = (on: Page) => on.getByRole("button", { name: "Send on WhatsApp" });
+  await page.goto(`${made.sale}/print`);
+  await expect(send(page)).toBeEnabled();
+  await page.emulateMedia({ media: "print" });
+  await expect(send(page)).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  // Stands in for the desktop app, which makes the PDF and opens the chat.
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  try {
+    await context.addInitScript(() => {
+      const sent: unknown[] = [];
+      Object.assign(window, { sent, toolledger: { sendInvoice: async (invoice: unknown) => (sent.push(invoice) === 1 ? "copied" : "failed") } });
+    });
+    const app = await context.newPage();
+    await app.goto(`${made.sale}/print`);
+    await send(app).click();
+    await expect(app.getByText("Invoice copied. In the WhatsApp chat, press Ctrl+V, then Send.").first()).toBeVisible();
+    // Sending again straight away must not put this message on the invoice.
+    await app.emulateMedia({ media: "print" });
+    await expect(app.getByText("Invoice copied.").first()).toBeHidden({ timeout: 2_000 });
+    await app.emulateMedia({ media: "screen" });
+    await expect(app.getByText("Invoice copied.").first()).toBeVisible();
+    const [invoice] = await app.evaluate(() => (window as unknown as { sent: { number: string; phone: string; text: string }[] }).sent);
+    expect(invoice?.phone).toBe("+94771234567");
+    expect(invoice?.text).toBe(`Hello Nimal Perera,\nYour invoice ${invoice?.number} from Test Hardware.\nTotal: Rs. 1,400.00\nPaid: Rs. 1,000.00\nBalance due: Rs. 400.00\nThank you.`);
+    await send(app).click();
+    await expect(app.getByText(/could not be made into a PDF/).first()).toBeVisible();
+
+    // A walk-in customer has no number to send to.
+    await app.route(`**/api/v1${made.sale}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), customer: null } });
+    });
+    await app.reload();
+    await expect(app.getByText("Walk-in customer")).toBeVisible();
+    await expect(send(app)).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
 test("stock changes are listed on the item", async () => {
   await page.goto("/inventory");
   await page.getByRole("link", { name: "Cutting disc" }).click();

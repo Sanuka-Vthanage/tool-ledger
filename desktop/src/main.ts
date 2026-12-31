@@ -3,11 +3,14 @@ import { fileURLToPath } from "node:url";
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
 
+import { copyFile } from "./clipboard.js";
 import { Files } from "./files.js";
 import { HOME, Server } from "./server.js";
 
 const RETRY = "toolledger://retry";
 const MAX_RESTARTS = 3;
+/** Windows does not open links much longer than this. */
+const MAX_LINK = 2000;
 
 const own = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const paths = app.isPackaged
@@ -74,11 +77,31 @@ async function run() {
   });
   window.once("ready-to-show", () => (maximized ? window?.maximize() : window?.show()));
   const { webContents } = window;
-  // The one thing a page may ask of the PC: to let the user pick a folder, for backups.
+  // The two things a page may ask of the PC. First, to let the user pick a folder, for backups.
   ipcMain.handle("choose-folder", async (event) => {
     if (!window || !isHome(event.senderFrame?.url ?? "")) return null;
     const { canceled, filePaths } = await dialog.showOpenDialog(window, { title: "Where should backups be saved?", buttonLabel: "Save backups here", properties: ["openDirectory", "createDirectory"] });
     return canceled ? null : (filePaths[0] ?? null);
+  });
+  // Second, to send the invoice it shows: copies it as a PDF and opens the customer's WhatsApp chat, to paste it there.
+  ipcMain.handle("send-invoice", async (event, invoice: unknown) => {
+    const { number, phone, text } = (invoice ?? {}) as Record<string, unknown>;
+    if (!isInvoice(event.senderFrame?.url ?? "") || typeof number !== "string" || typeof phone !== "string" || typeof text !== "string") return "failed";
+    try {
+      const file = files.saveInvoice(number, await webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
+      const copied = await copyFile(file).then(() => true, () => false);
+      if (!copied) {
+        files.note("An invoice could not be copied");
+        shell.showItemInFolder(file);
+      }
+      const chat = `https://wa.me/${phone.replace(/\D/g, "")}`;
+      const link = `${chat}?text=${encodeURIComponent(text)}`;
+      openOutside(link.length <= MAX_LINK ? link : chat);
+      return copied ? "copied" : "saved";
+    } catch (error) {
+      files.note(`An invoice could not be sent: ${error instanceof Error ? error.message : String(error)}`);
+      return "failed";
+    }
   });
   webContents.setUserAgent(`${webContents.getUserAgent()} ToolLedgerDesktop/${app.getVersion()}`);
   window.on("close", () => window && files.saveWindow({ ...window.getNormalBounds(), maximized: window.isMaximized() }));
@@ -115,6 +138,7 @@ async function run() {
 }
 
 const isHome = (url: string) => URL.canParse(url) && new URL(url).origin === HOME;
+const isInvoice = (url: string) => isHome(url) && new URL(url).pathname.endsWith("/print");
 
 function openOutside(url: string) {
   // Never file: or a program's own address, which could start something on this PC.

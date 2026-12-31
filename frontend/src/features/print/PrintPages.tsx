@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Printer } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, MessageCircle, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 
@@ -10,11 +10,14 @@ import { Stamp } from "@/components/app/Stamp";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { showDate, showDateTime } from "@/lib/dates";
+import { desktop } from "@/lib/desktop";
 import { CONDITION_LABELS, METHOD_LABELS, plural } from "@/lib/labels";
 import { isPositive, rupees, toCents } from "@/lib/money";
 import { paidOn } from "@/lib/payments";
+import { toast } from "@/lib/toast";
 import type { CustomerRef, Payment, Rental, Sale, Shop } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { invoiceMessage, whatsappLink } from "@/lib/whatsapp";
 
 type Row = { key: string; name: string; detail?: string; quantity: ReactNode; price: string; amount: string };
 type Status = { label: string; tone: "good" | "due" | "plain"; stamp?: { date: string | null } };
@@ -33,6 +36,32 @@ function paidStatus(balance: string, paid: string, payments: Payment[]): Status 
 
 const Heading = ({ children }: { children: ReactNode }) => <h2 className="mb-1.5 text-xs font-medium text-neutral-500">{children}</h2>;
 
+/**
+ * Opens the customer's WhatsApp chat with a message typed in. The desktop app also copies the invoice as a PDF, to paste
+ * there. Whether it was sent is not known here.
+ */
+function SendButton({ number, phone, text, disabled }: { number: string; phone: string; text: string; disabled: boolean }) {
+  const app = desktop();
+  const send = useMutation({
+    mutationFn: async () => {
+      if (!app) return void window.open(whatsappLink(phone, text), "_blank", "noopener,noreferrer");
+      const result = await app.sendInvoice({ number, phone, text });
+      if (result === "copied") toast.success("Invoice copied. In the WhatsApp chat, press Ctrl+V, then Send.");
+      else if (result === "saved") toast.info("Drag the PDF from the folder into the WhatsApp chat, then press Send.");
+      else toast.error("The invoice could not be made into a PDF. Try again, or use Print or save as PDF.");
+    },
+    meta: { errors: "toast" },
+  });
+  return (
+    <Button variant="outline" onClick={() => send.mutate()} disabled={disabled || send.isPending}>
+      <MessageCircle aria-hidden />
+      <span>
+        <span className="max-sm:sr-only">Send on </span>WhatsApp
+      </span>
+    </Button>
+  );
+}
+
 /** An A4 page, always black on white, with a toolbar that is not printed. */
 function Sheet({
   title,
@@ -42,6 +71,7 @@ function Sheet({
   customer,
   address,
   facts,
+  message,
   children,
 }: {
   title: string;
@@ -51,9 +81,12 @@ function Sheet({
   customer: CustomerRef | null;
   address: string | null;
   facts: [string, string][];
+  /** What to tell the customer on WhatsApp. Without it, the invoice cannot be sent. */
+  message?: { amounts: [string, string][]; note?: string };
   children: ReactNode;
 }) {
   const shop = useQuery({ queryKey: ["shop"], queryFn: () => api.get<Shop>("/shop"), staleTime: Infinity });
+  const phone = customer?.whatsapp || customer?.phone;
   return (
     <div className="flow-root min-h-svh bg-muted print:bg-white">
       <title>{`${number} · ToolLedger`}</title>
@@ -64,9 +97,17 @@ function Sheet({
               <ArrowLeft aria-hidden /> Back
             </Link>
           </Button>
-          <Button onClick={() => window.print()} disabled={!shop.data} className="ml-auto">
-            <Printer aria-hidden /> Print or save as PDF
-          </Button>
+          <div className="ml-auto flex gap-2">
+            {message && customer && phone && (
+              <SendButton number={number} phone={phone} text={invoiceMessage({ customer, number, shop: shop.data?.name ?? "", ...message })} disabled={!shop.data} />
+            )}
+            <Button onClick={() => window.print()} disabled={!shop.data}>
+              <Printer aria-hidden />
+              <span>
+                Print<span className="max-sm:sr-only"> or save as PDF</span>
+              </span>
+            </Button>
+          </div>
         </div>
       </header>
       {/* The logo's colour and the shaded rows are part of the design, so they are kept on paper too. */}
@@ -209,6 +250,17 @@ export function PrintSalePage() {
             ["Payment", METHOD_LABELS[data.payment_method] ?? data.payment_method],
             ...(data.created_by ? ([["Served by", data.created_by]] as [string, string][]) : []),
           ]}
+          message={
+            data.status === "cancelled"
+              ? undefined
+              : {
+                  amounts: [
+                    ["Total", rupees(data.total)],
+                    ["Paid", rupees(data.paid)],
+                    ["Balance due", rupees(data.balance)],
+                  ],
+                }
+          }
         >
           <Lines
             caption="Items"
@@ -239,6 +291,12 @@ export function PrintRentalPage() {
         const { totals } = data;
         const returns = data.returns.filter((event) => !event.voided);
         const out = data.items.filter((item) => item.remaining > 0);
+        const bill: [string, string][] = [
+          ["Billed", rupees(totals.billed)],
+          ["Paid", rupees(totals.paid)],
+        ];
+        const due: [string, string] = isPositive(totals.credit) ? ["In credit", rupees(totals.credit)] : ["Balance due", rupees(totals.balance)];
+        const stillOut = out.length > 0 ? `${plural(totals.items_out, "tool")} still out. Rent so far: ${rupees(totals.running_charge)}, billed on return.` : undefined;
         return (
           <Sheet
             title="Rental invoice"
@@ -253,6 +311,7 @@ export function PrintRentalPage() {
               ["Due back", data.due_at ? showDateTime(data.due_at) : "No due date"],
               ...(data.site_address ? ([["Site", data.site_address]] as [string, string][]) : []),
             ]}
+            message={totals.status === "cancelled" ? undefined : { amounts: [...bill, due], note: stillOut }}
           >
             <Lines
               caption="Tools returned"
@@ -275,18 +334,8 @@ export function PrintRentalPage() {
                 .map((line) => ({ key: String(line.id), name: line.name, detail: line.sku, quantity: line.quantity, price: rupees(line.unit_price), amount: rupees(line.line_total) }))}
             />
             <Lines caption="Tools still out" priceLabel="Day rate" rows={out.map((item) => ({ key: String(item.id), name: item.name, detail: item.sku, quantity: item.remaining, price: rupees(item.daily_rate), amount: "On return" }))} />
-            <Totals
-              rows={[
-                ["Billed", rupees(totals.billed)],
-                ["Paid", rupees(totals.paid)],
-              ]}
-              last={isPositive(totals.credit) ? ["In credit", rupees(totals.credit)] : ["Balance due", rupees(totals.balance)]}
-            />
-            {out.length > 0 && (
-              <p className="mt-3 text-right text-xs text-neutral-600">
-                {plural(totals.items_out, "tool")} still out. Rent so far: {rupees(totals.running_charge)}, billed on return.
-              </p>
-            )}
+            <Totals rows={bill} last={due} />
+            {stillOut && <p className="mt-3 text-right text-xs text-neutral-600">{stillOut}</p>}
             <Payments payments={data.payments} />
           </Sheet>
         );

@@ -1,6 +1,7 @@
 import { MessageCircle, Phone } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { whatsappLink } from "@/lib/whatsapp";
 
 /** Call and WhatsApp links for a customer. Shows nothing when there is no number. */
 export function ContactButtons({ name, phone, whatsapp }: { name: string; phone: string | null; whatsapp: string | null }) {
@@ -16,7 +17,7 @@ export function ContactButtons({ name, phone, whatsapp }: { name: string; phone:
       )}
       {whatsapp && (
         <Button asChild variant="outline" size="xs">
-          <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${name}`}>
+          <a href={whatsappLink(whatsapp)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${name}`}>
             <MessageCircle aria-hidden /> WhatsApp
           </a>
         </Button>

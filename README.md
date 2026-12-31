@@ -30,9 +30,10 @@ The app needs the internet. Without it, pages say so and offer to try again.
 6. [Install it in the shop](#install-it-in-the-shop)
 7. [Make commands](#make-commands)
 8. [Settings files](#settings-files)
-9. [Backups](#backups)
-10. [Troubleshooting](#troubleshooting)
-11. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
+9. [Send an invoice on WhatsApp](#send-an-invoice-on-whatsapp)
+10. [Backups](#backups)
+11. [Troubleshooting](#troubleshooting)
+12. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
 
 ## Requirements
 
@@ -189,6 +190,19 @@ The tests start their own MongoDB on this PC, which the first run downloads. The
 | `MONGODB_DB` | Name of the database: `toolledger_dev` or `toolledger` | `toolledger_dev`. Required for the installer |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | Printed on invoices until the owner saves the shop details in Settings | Empty |
 | `BACKUP_HOUR` | Hour of the nightly backup, 0 to 23, in shop time (Asia/Colombo) | `22` |
+
+## Send an invoice on WhatsApp
+
+This is free and needs no WhatsApp Business account. WhatsApp, or WhatsApp Web, must be signed in on the PC.
+
+1. Open a sale or rental and choose **Print or send invoice**. On a rental it is under **More actions**.
+2. Choose **Send on WhatsApp**. The customer's chat opens with a message typed in, and the invoice is copied as a PDF.
+3. In the chat, press **Ctrl+V**, then **Send**.
+
+- It uses the customer's WhatsApp number, or the phone number if there is none. Without either, there is no button.
+- WhatsApp does not tell ToolLedger whether the message was sent, so nothing is recorded.
+- In a normal browser (`make dev`) only the message is filled in, without the PDF.
+- The PDFs are in `%APPDATA%\ToolLedger\data\invoices`, which is emptied each time the app starts.
 
 ## Backups
 

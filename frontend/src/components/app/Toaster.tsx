@@ -28,7 +28,7 @@ export function Toaster() {
         ))}
       </AnimatePresence>
       {/* Alt+T reaches the toasts. */}
-      <ToastPrimitive.Viewport hotkey={["altKey", "KeyT"]} className="fixed right-0 bottom-0 z-[100] m-0 flex max-h-svh w-full max-w-[26rem] list-none flex-col gap-2 p-4 outline-none" />
+      <ToastPrimitive.Viewport hotkey={["altKey", "KeyT"]} className="no-print fixed right-0 bottom-0 z-[100] m-0 flex max-h-svh w-full max-w-[26rem] list-none flex-col gap-2 p-4 outline-none" />
     </ToastPrimitive.Provider>
   );
 }
