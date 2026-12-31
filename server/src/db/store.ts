@@ -11,7 +11,7 @@ import { shopYear } from "../time.js";
 import type { Counters, LoginAttempt, RecordName, Records, UserSession } from "./types.js";
 
 /** Raise this when the layout of stored data changes in a way older apps would get wrong. */
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 const MAIN = "main";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -85,7 +85,7 @@ export class Store {
   private async prepare() {
     const counters = await this.counters.findOneAndUpdate(
       { _id: MAIN },
-      { $setOnInsert: { revision: 0, data_version: DATA_VERSION, ids: {}, invoices: {} } },
+      { $setOnInsert: { revision: 0, ids: {}, invoices: {} }, $max: { data_version: DATA_VERSION } },
       { upsert: true, returnDocument: "after" },
     );
     if (counters && counters.data_version > DATA_VERSION) throw outdated();
@@ -120,6 +120,7 @@ export class Store {
         { key: { "returns.id": 1 } },
         { key: { "returns.created_at": -1 } },
         { key: { "sale_lines.id": 1 } },
+        { key: { "sale_lines.created_at": 1 } },
       ]),
       this.col("payments").createIndexes([
         { key: { rental_id: 1 } },
@@ -135,7 +136,7 @@ export class Store {
   /**
    * One change to the shop's data: all of it is saved, or none. Changes happen one at a time, also across PCs, because
    * each starts by writing to the same `counters` document. So whatever `work` reads stays true until it is saved, and
-   * invoice numbers have no gaps. `work` runs again from the start when another change got in first: it must only
+   * no invoice number is skipped or given out twice. `work` runs again from the start when another change got in first: it must only
    * touch the Tx.
    */
   async write<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -198,6 +199,11 @@ export class Tx {
 
   async get<K extends RecordName>(name: K, id: number): Promise<Records[K] | null> {
     return (await this.many(name, [id])).get(id) ?? null;
+  }
+
+  /** How many saved documents match. */
+  count<K extends RecordName>(name: K, filter: Filter<Records[K]>): Promise<number> {
+    return this.store.col(name).countDocuments(filter, { session: this.session });
   }
 
   /** The next id for a kind of record, or for a line inside one. */

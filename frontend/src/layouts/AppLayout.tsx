@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Archive,
+  ChartColumn,
   ChevronsLeft,
   CirclePlus,
   Gauge,
@@ -60,7 +62,9 @@ const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Manage",
     items: [
+      { href: "/reports", label: "Reports", icon: ChartColumn, area: "reports" },
       { href: "/staff", label: "Staff", icon: UserCog, area: "staff" },
+      { href: "/archive", label: "Archive", icon: Archive, area: "archive" },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
@@ -78,7 +82,9 @@ const CRUMBS: Record<string, string> = {
   sales: "Sales",
   customers: "Customers",
   inventory: "Inventory",
+  reports: "Reports",
   staff: "Staff",
+  archive: "Archive",
   settings: "Settings",
   new: "New",
 };

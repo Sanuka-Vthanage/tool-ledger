@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Plus, Printer, Wrench } from "lucide-react";
+import { ChartColumn, Plus, Printer, Wrench } from "lucide-react";
 import { useState } from "react";
 
+import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { Pagination, TableFrame } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
 import { FilterTabs } from "@/components/app/FilterTabs";
@@ -22,6 +24,7 @@ import { RentalBadge } from "@/features/rentals/RentalBadge";
 import { useDebounced, useListParams } from "@/hooks/use-list-params";
 import { api, query } from "@/lib/api";
 import { showDate } from "@/lib/dates";
+import { rentalToArchive } from "@/lib/archive";
 import { plural } from "@/lib/labels";
 import { isPositive, rupees } from "@/lib/money";
 import type { Dashboard, Page, RentalSummary } from "@/lib/types";
@@ -55,6 +58,7 @@ function Figures() {
 }
 
 export function RentalsPage() {
+  const can = useCan();
   const list = useListParams();
   const [typed, setTyped] = useState(list.q);
   const q = useDebounced(typed.trim());
@@ -72,7 +76,22 @@ export function RentalsPage() {
   );
   return (
     <>
-      <PageHeader title="Rentals" description="Tools that are out, due back and settled, newest first." actions={add} />
+      <PageHeader
+        title="Rentals"
+        description="Tools that are out, due back and settled, newest first."
+        actions={
+          <>
+            {can("reports") && (
+              <Button asChild variant="outline">
+                <Link href="/reports?report=rentals">
+                  <ChartColumn aria-hidden /> Report
+                </Link>
+              </Button>
+            )}
+            {add}
+          </>
+        }
+      />
       <Figures />
       <Toolbar>
         <SearchField
@@ -156,6 +175,7 @@ export function RentalsPage() {
                         </TableCell>
                         <RowActions>
                           <IconAction icon={Printer} label={`Print ${rental.invoice_no}`} tip="Print invoice" href={`/rentals/${rental.id}/print`} />
+                          <ArchiveAction record={rentalToArchive(rental)} />
                         </RowActions>
                       </TableRow>
                     ))}

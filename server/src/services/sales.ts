@@ -5,6 +5,7 @@ import { newPublicId } from "../db/store.js";
 import type { Payment, Sale } from "../db/types.js";
 import { RuleError } from "../errors.js";
 import { type Cents, max, showMoney, sum, times, ZERO } from "../money.js";
+import { checkCustomer } from "./customers.js";
 import { moveStock } from "./inventory.js";
 import { addPayment, type MoneyDetails } from "./payments.js";
 
@@ -30,6 +31,7 @@ export async function createSale(store: Store, input: NewSale): Promise<Sale> {
   if (input.items.length === 0) throw new RuleError("sale must have at least one item");
   return store.write(async (tx) => {
     const items = await tx.many("items", input.items.map((line) => line.itemId));
+    if (input.customerId !== null) await checkCustomer(tx, input.customerId);
     const discount = input.discount ?? ZERO;
     const credit = input.method === "credit";
     const sale = tx.add("sales", {

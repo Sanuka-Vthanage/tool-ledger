@@ -6,6 +6,7 @@ import { useParams } from "react-router";
 import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { Pagination } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityLink } from "@/components/app/EntityCell";
@@ -19,6 +20,7 @@ import { StockBadge } from "@/features/inventory/InventoryPage";
 import { ItemDialog } from "@/features/inventory/ItemDialog";
 import { api, query } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
+import { itemToArchive } from "@/lib/archive";
 import { reasonLabel } from "@/lib/labels";
 import { rupees } from "@/lib/money";
 import type { Item, Movement, Page } from "@/lib/types";
@@ -27,6 +29,8 @@ import { cn } from "@/lib/utils";
 /** The rental or sale behind a movement, when it has a page the user may open. */
 function Source({ movement }: { movement: Movement }) {
   const can = useCan();
+  // Archived or deleted since.
+  if (movement.ref_id === null) return null;
   if (movement.ref_type === "sale" && can("sales")) return <EntityLink href={`/sales/${movement.ref_id}`}>View sale</EntityLink>;
   if (movement.ref_type === "rental" && can("rentals")) return <EntityLink href={`/rentals/${movement.ref_id}`}>View rental</EntityLink>;
   return null;
@@ -114,8 +118,10 @@ export function ItemPage() {
             status={<StockBadge item={data} />}
             meta={[<Code>{data.sku}</Code>, data.description]}
             actions={
-              can("editStock") && (
+              can("editStock") &&
+              !data.archived && (
                 <>
+                  <ArchiveAction record={itemToArchive(data)} backTo="/inventory" />
                   <Button variant="outline" onClick={() => setDialog("edit")}>
                     <Pencil aria-hidden /> Edit
                   </Button>

@@ -53,6 +53,12 @@ const ACCESS: Record<string, Role[]> = {
   "POST /users": OWNER,
   "PUT /users/1": OWNER,
   "POST /users/1/password": OWNER,
+  "GET /archive": OWNER,
+  "POST /archive/1/1": OWNER,
+  "POST /archive/1/1/restore": OWNER,
+  "DELETE /archive/1/1": OWNER,
+  "GET /reports/1": OWNER,
+  "GET /reports/1/csv": OWNER,
   "GET /me": ANYONE,
   "PUT /me": ANYONE,
   "GET /shop": ANYONE,
@@ -65,7 +71,7 @@ const ACCESS: Record<string, Role[]> = {
 };
 const PUBLIC = ["GET /health", "GET /auth/status", "POST /auth/setup", "POST /auth/login", "POST /auth/logout"];
 const each = Object.entries(ACCESS).map(([key, allowed]) => {
-  const [method, path] = key.split(" ") as ["GET" | "POST" | "PUT", string];
+  const [method, path] = key.split(" ") as ["GET" | "POST" | "PUT" | "DELETE", string];
   return { method, path, allowed };
 });
 

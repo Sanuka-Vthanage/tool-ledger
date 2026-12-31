@@ -1,10 +1,12 @@
 /** Turns records into JSON. Money is text with two decimals; times are ISO 8601 in UTC. */
 import type { BackupRun, Customer, Item, Payment, Rental, Sale, User } from "../db/types.js";
 import { type Cents, showMoney, ZERO } from "../money.js";
+import type { ArchiveEntry } from "../services/archive.js";
 import type { getStatus } from "../services/backups.js";
 import { displayName } from "../services/customers.js";
 import type { listMovements } from "../services/inventory.js";
 import type { Details } from "../services/records.js";
+import type { Cell, Period, Report } from "../services/reports.js";
 import { depositLeft, type RentalSummary, summarize } from "../services/rentals.js";
 import { showTime } from "../time.js";
 
@@ -28,8 +30,11 @@ export const item = (row: Item) => ({
   can_sell: row.can_sell,
   can_rent: row.can_rent,
   active: row.active,
+  archived: Boolean(row.archived),
   created_at: when(row.created_at),
 });
+
+export const archiveEntry = (entry: ArchiveEntry) => ({ ...entry, total: money(entry.total), at: when(entry.at) });
 
 export const movement = ({ row, ref, by }: Awaited<ReturnType<typeof listMovements>>["rows"][number]) => ({
   id: row._id,
@@ -70,6 +75,7 @@ export function customer(row: Customer, viewer: User) {
     company_address: privately(row.company_address),
     site_address: privately(row.site_address),
     notes: privately(row.notes),
+    archived: Boolean(row.archived),
     created_at: when(row.created_at),
   };
 }
@@ -205,6 +211,16 @@ export function rental({ record: row, payments, customer: renter, items, users }
       .map((entry) => ({ ...payment(entry, users), remaining: money(entry.voided ? ZERO : depositLeft(entry, payments)) })),
   };
 }
+
+const cell = (value: Cell) => (typeof value === "bigint" ? money(value) : value instanceof Date ? when(value) : value);
+export const report = ({ columns, rows, totals, notes }: Report, { from, to }: Period) => ({
+  from,
+  to,
+  columns: columns.map(({ label, type, csvOnly }) => ({ label, type, csv_only: csvOnly })),
+  rows: rows.map(({ link, cells }) => ({ link, cells: cells.map(cell) })),
+  totals: totals.map((total) => ({ ...total, value: cell(total.value) })),
+  notes,
+});
 
 const backupRun = (row: BackupRun) => ({
   id: row._id, trigger: row.trigger, status: row.status, pc: row.pc, created_at: when(row.created_at), finished_at: when(row.finished_at), size_bytes: row.size_bytes, error: row.error,

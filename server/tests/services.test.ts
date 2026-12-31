@@ -168,7 +168,10 @@ describe("income", () => {
 
 describe("two PCs at the same moment", () => {
   let second: Store;
-  beforeEach(() => void (second = otherPc(store)));
+  beforeEach(() => {
+    second = otherPc(store);
+    second.now = () => clock;
+  });
   afterEach(() => second.close());
   const settled = async (work: Promise<unknown>[]) => (await Promise.allSettled(work)).map((result) => (result.status === "fulfilled" ? "saved" : String(result.reason.message)));
   const sell = (on: Store, quantity: number, method = "cash") =>

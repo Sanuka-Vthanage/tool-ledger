@@ -56,8 +56,9 @@ export async function readDump(file: Uint8Array): Promise<Map<string, Document[]
     if (!list) throw new RuleError(`The backup holds something unknown: ${c}.`);
     list.push(d);
   }
+  // Older backups have no archive.
   const counts = end?.end === true ? (end.counts as Record<string, number>) : null;
-  if (!counts || COLLECTIONS.some((name) => counts[name] !== rows.get(name)?.length)) throw new RuleError("The backup is not whole.");
+  if (!counts || COLLECTIONS.some((name) => (counts[name] ?? 0) !== rows.get(name)?.length)) throw new RuleError("The backup is not whole.");
   return rows;
 }
 

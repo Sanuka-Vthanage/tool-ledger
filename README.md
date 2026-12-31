@@ -31,9 +31,10 @@ The app needs the internet. Without it, pages say so and offer to try again.
 7. [Make commands](#make-commands)
 8. [Settings files](#settings-files)
 9. [Send an invoice on WhatsApp](#send-an-invoice-on-whatsapp)
-10. [Backups](#backups)
-11. [Troubleshooting](#troubleshooting)
-12. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
+10. [Reports](#reports)
+11. [Backups](#backups)
+12. [Troubleshooting](#troubleshooting)
+13. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
 
 ## Requirements
 
@@ -204,6 +205,22 @@ This is free and needs no WhatsApp Business account. WhatsApp, or WhatsApp Web, 
 - In a normal browser (`make dev`) only the message is filled in, without the PDF.
 - The PDFs are in `%APPDATA%\ToolLedger\data\invoices`, which is emptied each time the app starts.
 
+## Reports
+
+On the **Reports** page the owner picks a report and the days it covers, up to a year at a time. **Download CSV** saves it for Excel or Google Sheets, with more columns than fit on the screen. **Print** opens it on A4, to print or save as PDF.
+
+| Report | Shows | Counted on |
+|---|---|---|
+| Sales | Each sale, or each item sold | The day of the sale |
+| Rentals | Each rental: billed, paid and owed | The day the tools went out |
+| Income | Each day, or each payment | The day the money was paid |
+| Items | How many were sold and rented out, and the sales they made | The day of the sale, or the day the tools went out |
+
+- Paid and owed are as they stand now, not on the last day of the period.
+- Archived sales and rentals are left out. Cancelled sales are listed, but not in the totals.
+- Goods sold on a rental invoice are in the rentals, items and income reports, not in the sales report.
+- The files hold customers' names and the shop's income, so be careful who gets them.
+
 ## Backups
 
 The app saves a copy of all shop data to a folder on the PC. Atlas cannot save to Google Drive by itself, and free Atlas clusters have no backups of their own, so set this up on at least one PC.
@@ -260,7 +277,7 @@ Try a restore now and then, as a backup is only proven once it has been restored
 
 ## Roles
 
-- `owner`: everything, including staff accounts and voiding
+- `owner`: everything, including staff accounts, voiding, reports, the archive and deleting
 - `cashier`: customers and sales
 - `rental_clerk`: customers and rentals
 - `storekeeper`: stock; sees customer names only
@@ -288,11 +305,22 @@ Everyone can see the dashboard and the inventory.
 
 - Money is whole cents, never floats. The API sends it as text, such as `"1500.00"`.
 - Times are stored in UTC and shown in shop time (Asia/Colombo).
-- Every change is saved completely or not at all, and changes happen one at a time across all PCs. So two people cannot sell the same last item, and invoice numbers have no gaps.
+- Every change is saved completely or not at all, and changes happen one at a time across all PCs. So two people cannot sell the same last item, and no invoice number is given out twice. An archived sale or rental keeps its number, and a deleted one leaves a gap.
 - Every stock change creates a `stock_movements` record (`server/src/services/inventory.ts`).
 - Every transaction has a department: `sales` or `rental`.
 - Rent is the cheapest mix of day, week and month rates, charged when tools are returned.
 - A deposit is held for the customer. It is not income until it is put towards the bill, and what is left is given back once every tool is returned.
+- Nothing is deleted straight away. The owner archives a record, and on the **Archive** page restores it or deletes it permanently:
+
+  | Record | Archived | Can be deleted permanently |
+  |---|---|---|
+  | Sale | Its goods go back in stock, and its payments no longer count as income. Restoring reverses this, if the goods are still in stock | Always |
+  | Rental | The same, for tools still out and goods sold. Tools that came back damaged or lost stay out of stock | Always |
+  | Customer | Hidden from lists. Existing sales and rentals keep them | If on no sale or rental, archived ones included |
+  | Item | The same. Not while any are out on a rental | The same, with its stock history |
+  | Staff account | Cannot sign in | If it has recorded nothing |
+
+  Archived sales and rentals are kept with their payments in `archived_invoices`. Each step is written to `audit_logs`.
 - A credit sale needs a customer. Payments on it are recorded later on the sale.
 
 ## Project layout

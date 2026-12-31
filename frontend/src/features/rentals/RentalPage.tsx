@@ -6,6 +6,7 @@ import { useParams } from "react-router";
 import { Code } from "@/components/app/Code";
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
 import { ContactButtons } from "@/components/app/ContactButtons";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EntityLink } from "@/components/app/EntityCell";
 import { ProgressBar } from "@/components/app/motion";
@@ -26,6 +27,7 @@ import { ReturnDialog } from "@/features/rentals/ReturnDialog";
 import { Timeline } from "@/features/rentals/Timeline";
 import { api } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
+import { rentalToArchive } from "@/lib/archive";
 import { METHOD_LABELS, plural } from "@/lib/labels";
 import { fromCents, isPositive, rupees, toCents } from "@/lib/money";
 import { paidOn } from "@/lib/payments";
@@ -273,6 +275,7 @@ function RentalView({ rental }: { rental: Rental }) {
         meta={[<EntityLink href={`/customers/${customer.id}`}>{customer.display_name}</EntityLink>, <ContactButtons name={customer.display_name} phone={customer.phone} whatsapp={customer.whatsapp} />]}
         actions={
           <>
+            <ArchiveAction record={rentalToArchive(rental)} backTo="/rentals" />
             <MoreActions label="More actions" variant="outline" items={more} />
             {isOut ? (
               <Button onClick={() => setDialog({ kind: "returnAndPay" })}>

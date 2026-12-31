@@ -17,6 +17,8 @@ export const shopWeekday = (at: Date) => (inShop(at).getUTCDay() + 6) % 7;
 export const shopMonth = (at: Date) => shopDate(at).slice(0, 7);
 /** "2026-12-31-2205", for file names. */
 export const shopStamp = (at: Date) => inShop(at).toISOString().slice(0, 16).replace("T", "-").replace(":", "");
+/** "2026-12-31 22:05" in shop time. */
+export const shopDateTime = (at: Date) => inShop(at).toISOString().slice(0, 16).replace("T", " ");
 /** The moment it is `hour` o'clock in the shop on the day of `at`. */
 export const shopHour = (at: Date, hour: number) => new Date(shopDayStart(at).getTime() + hour * HOUR);
 

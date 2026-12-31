@@ -18,7 +18,7 @@ export class ApiError extends Error {
 const TIMEOUT_MS = 30_000;
 const UNAVAILABLE = "The server is not available right now. Try again in a moment.";
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, read?: (response: Response) => Promise<T>): Promise<T> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let response: Response;
@@ -38,6 +38,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       signal: abort.signal,
     });
     if (response.status === 204) return undefined as T;
+    if (read && response.ok) return await read(response);
     const text = await response.text();
     try {
       data = JSON.parse(text);
@@ -59,9 +60,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   throw new ApiError(response.status, error?.code ?? "unavailable", error?.message ?? UNAVAILABLE, error?.fields);
 }
 
+/** Hands a file from the server to the browser, which saves it. The desktop app asks where. */
+async function save(response: Response): Promise<void> {
+  const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "download";
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
+  download: (path: string) => request<void>("GET", path, undefined, save),
   post: <T>(path: string, body: unknown = {}) => request<T>("POST", path, body),
+  delete: (path: string) => request<undefined>("DELETE", path),
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
 };
 

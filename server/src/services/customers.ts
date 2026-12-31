@@ -1,4 +1,4 @@
-import type { Store } from "../db/store.js";
+import type { Store, Tx } from "../db/store.js";
 import { newPublicId } from "../db/store.js";
 import type { Customer, CustomerFields } from "../db/types.js";
 import { FieldErrors, RuleError } from "../errors.js";
@@ -78,6 +78,13 @@ export async function updateCustomer(store: Store, id: number, fields: CustomerF
   });
 }
 
+/** For a new sale or rental: the customer may have just been archived or deleted on another PC. */
+export async function checkCustomer(tx: Tx, id: number) {
+  const customer = await tx.get("customers", id);
+  if (!customer) throw new RuleError("customer not found");
+  if (customer.archived) throw new RuleError(`${displayName(customer)} is archived`);
+}
+
 /** Whether the customer has this text in a name, or this ID or phone number. `places` looks in addresses too. */
 export function customerMatches(customer: Customer, search: string, places = false): boolean {
   const needle = search.trim().toLowerCase();
@@ -91,7 +98,7 @@ export function customerMatches(customer: Customer, search: string, places = fal
 }
 
 export async function searchCustomers(store: Store, search: string): Promise<Customer[]> {
-  const rows = (await store.col("customers").find().toArray()).filter((row) => customerMatches(row, search));
+  const rows = (await store.col("customers").find({ archived: null }).toArray()).filter((row) => customerMatches(row, search));
   const key = new Map(rows.map((row) => [row, displayName(row).toLowerCase()]));
   return rows.sort((a, b) => (key.get(a) ?? "").localeCompare(key.get(b) ?? "", "en") || a._id - b._id);
 }

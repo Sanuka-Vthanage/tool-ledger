@@ -64,7 +64,7 @@ export class Client {
   cookie = "";
   constructor(readonly app: FastifyInstance) {}
 
-  async call(method: "GET" | "POST" | "PUT", path: string, body?: unknown, headers: Record<string, string> = { "x-requested-with": "ToolLedger" }) {
+  async call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, headers: Record<string, string> = { "x-requested-with": "ToolLedger" }) {
     const response = await this.app.inject({
       method,
       url: `/api/v1${path}`,
@@ -81,12 +81,12 @@ export class Client {
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
-  async send(path: string, body: unknown = {}, { status = 201, method = "POST" as "POST" | "PUT" } = {}): Promise<Json> {
+  async send(path: string, body: unknown = {}, { status = 201, method = "POST" as "POST" | "PUT" | "DELETE" } = {}): Promise<Json> {
     const response = await this.call(method, path, body);
     expect(response.statusCode, response.body).toBe(status);
     return response.body ? response.json() : null;
   }
-  async refused(path: string, body: unknown = {}, { status = 400, method = "POST" as "GET" | "POST" | "PUT" } = {}): Promise<{ code: string; message: string; fields: Record<string, string> }> {
+  async refused(path: string, body: unknown = {}, { status = 400, method = "POST" as "GET" | "POST" | "PUT" | "DELETE" } = {}): Promise<{ code: string; message: string; fields: Record<string, string> }> {
     const response = await this.call(method, path, method === "GET" ? undefined : body);
     expect(response.statusCode, response.body).toBe(status);
     return response.json().error;

@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, MessageCircle, Printer } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 
-import { Link } from "@/components/app/Link";
-import { LogoLoader, LogoMark } from "@/components/app/Logo";
+import { LogoLoader } from "@/components/app/Logo";
 import { QueryView } from "@/components/app/QueryView";
 import { Stamp } from "@/components/app/Stamp";
 import { Button } from "@/components/ui/button";
+import { Paper } from "@/features/print/Paper";
 import { api } from "@/lib/api";
 import { showDate, showDateTime } from "@/lib/dates";
 import { desktop } from "@/lib/desktop";
@@ -15,7 +15,7 @@ import { CONDITION_LABELS, METHOD_LABELS, plural } from "@/lib/labels";
 import { isPositive, rupees, toCents } from "@/lib/money";
 import { paidOn } from "@/lib/payments";
 import { toast } from "@/lib/toast";
-import type { CustomerRef, Payment, Rental, Sale, Shop } from "@/lib/types";
+import type { CustomerRef, Payment, Rental, Sale } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { invoiceMessage, whatsappLink } from "@/lib/whatsapp";
 
@@ -62,7 +62,7 @@ function SendButton({ number, phone, text, disabled }: { number: string; phone: 
   );
 }
 
-/** An A4 page, always black on white, with a toolbar that is not printed. */
+/** An invoice on paper. */
 function Sheet({
   title,
   number,
@@ -85,76 +85,49 @@ function Sheet({
   message?: { amounts: [string, string][]; note?: string };
   children: ReactNode;
 }) {
-  const shop = useQuery({ queryKey: ["shop"], queryFn: () => api.get<Shop>("/shop"), staleTime: Infinity });
   const phone = customer?.whatsapp || customer?.phone;
   return (
-    <div className="flow-root min-h-svh bg-muted print:bg-white">
-      <title>{`${number} · ToolLedger`}</title>
-      <header className="no-print sticky top-0 z-10 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[210mm] items-center gap-3 px-4 sm:px-0">
-          <Button asChild variant="ghost" className="-ml-2">
-            <Link href={back}>
-              <ArrowLeft aria-hidden /> Back
-            </Link>
-          </Button>
-          <div className="ml-auto flex gap-2">
-            {message && customer && phone && (
-              <SendButton number={number} phone={phone} text={invoiceMessage({ customer, number, shop: shop.data?.name ?? "", ...message })} disabled={!shop.data} />
-            )}
-            <Button onClick={() => window.print()} disabled={!shop.data}>
-              <Printer aria-hidden />
-              <span>
-                Print<span className="max-sm:sr-only"> or save as PDF</span>
-              </span>
-            </Button>
-          </div>
-        </div>
-      </header>
-      {/* The logo's colour and the shaded rows are part of the design, so they are kept on paper too. */}
-      <main className="flex w-full flex-col bg-white text-[13px] leading-normal text-neutral-900 [print-color-adjust:exact] sm:mx-auto sm:my-8 sm:min-h-[297mm] sm:max-w-[210mm] sm:rounded-sm sm:shadow-md sm:ring-1 sm:ring-black/5 print:m-0 print:min-h-0 print:max-w-none print:shadow-none print:ring-0">
-        <div className="flex-1 px-5 py-6 sm:p-[14mm] print:p-0">
-          <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-6">
-            <div className="flex min-w-0 items-start gap-3.5">
-              <LogoMark className="size-13 rounded-xl" />
-              <div className="min-w-0">
-                <p className="text-xl leading-tight font-semibold tracking-tight">{shop.data?.name ?? "\u00a0"}</p>
-                {shop.data?.address && <p className="mt-1 max-w-64 whitespace-pre-line text-neutral-600">{shop.data.address}</p>}
-                {shop.data?.phone && <p className="text-neutral-600">{shop.data.phone}</p>}
-              </div>
-            </div>
-            <div className="sm:text-right print:text-right">
-              <h1 className="text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
-              <p className="mt-1 text-sm font-medium tabular-nums">{number}</p>
-              {status.stamp ? <Stamp label={status.label} date={status.stamp.date} className="mt-4 mr-1 text-[#1f6b45]" /> : <p className={cn("mt-1 text-sm font-semibold", TONES[status.tone])}>{status.label}</p>}
-            </div>
-          </header>
-          <section className="my-7 grid gap-x-8 print:my-5 print:py-3.5 gap-y-5 border-y border-neutral-200 py-5 sm:grid-cols-2 print:grid-cols-2">
-            <div>
-              <Heading>Billed to</Heading>
-              <p className="text-sm font-semibold">{customer?.display_name ?? "Walk-in customer"}</p>
-              {address && <p className="whitespace-pre-line text-neutral-600">{address}</p>}
-              {customer?.phone && customer.phone !== customer.display_name && <p className="text-neutral-600">{customer.phone}</p>}
-            </div>
-            <div>
-              <Heading>Details</Heading>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-0.5">
-                {facts.map(([label, value]) => (
-                  <div key={label} className="contents">
-                    <dt className="text-neutral-600">{label}</dt>
-                    <dd className="font-medium break-words whitespace-pre-line">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </section>
-          {children}
-        </div>
-        <footer className="mx-5 flex justify-between gap-4 border-t border-neutral-200 py-4 text-xs text-neutral-600 sm:mx-[14mm] print:mx-0 print:mt-5 print:py-2 print:pb-0">
+    <Paper
+      name={number}
+      back={back}
+      actions={(shop) =>
+        message && customer && phone && <SendButton number={number} phone={phone} text={invoiceMessage({ customer, number, shop: shop?.name ?? "", ...message })} disabled={!shop} />
+      }
+      heading={
+        <>
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
+          <p className="mt-1 text-sm font-medium tabular-nums">{number}</p>
+          {status.stamp ? <Stamp label={status.label} date={status.stamp.date} className="mt-4 mr-1 text-[#1f6b45]" /> : <p className={cn("mt-1 text-sm font-semibold", TONES[status.tone])}>{status.label}</p>}
+        </>
+      }
+      footer={
+        <>
           <span>Thank you for your business.</span>
           <span className="tabular-nums">{number}</span>
-        </footer>
-      </main>
-    </div>
+        </>
+      }
+    >
+      <section className="my-7 grid gap-x-8 print:my-5 print:py-3.5 gap-y-5 border-y border-neutral-200 py-5 sm:grid-cols-2 print:grid-cols-2">
+        <div>
+          <Heading>Billed to</Heading>
+          <p className="text-sm font-semibold">{customer?.display_name ?? "Walk-in customer"}</p>
+          {address && <p className="whitespace-pre-line text-neutral-600">{address}</p>}
+          {customer?.phone && customer.phone !== customer.display_name && <p className="text-neutral-600">{customer.phone}</p>}
+        </div>
+        <div>
+          <Heading>Details</Heading>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-0.5">
+            {facts.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-neutral-600">{label}</dt>
+                <dd className="font-medium break-words whitespace-pre-line">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+      {children}
+    </Paper>
   );
 }
 

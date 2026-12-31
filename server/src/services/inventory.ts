@@ -68,7 +68,8 @@ export function moveStock(tx: Tx, item: Item, { delta, reason, department, by, r
   // A tool that came back broken or lost is written down without changing the stock.
   if (delta === 0 && reason !== "damage" && reason !== "damage_void") throw new RuleError("quantity_delta cannot be zero");
   if (delta !== 0) {
-    if (!item.active) throw new RuleError("item is inactive");
+    // Archiving or restoring a sale or rental also counts for an item that was put away since.
+    if (!item.active && reason !== "archived" && reason !== "restored") throw new RuleError("item is inactive");
     if (item.stock_on_hand + delta < 0) throw new RuleError(`insufficient stock for ${item.name}`);
     if (item.stock_on_hand + delta > 2 ** 31 - 1) throw new RuleError("A value is too large or not valid.");
     item.stock_on_hand += delta;
@@ -87,7 +88,7 @@ export function moveStock(tx: Tx, item: Item, { delta, reason, department, by, r
   });
 }
 
-export const skuTaken = (item: Item) => new RuleError(`SKU already exists: ${item.sku}`);
+export const skuTaken = (item: Item) => new RuleError(`SKU already exists${item.archived ? " in the archive" : ""}: ${item.sku}`);
 
 export async function createItem(store: Store, fields: ItemFields & { stock_on_hand?: number; by: number }) {
   const { by, stock_on_hand: stock = 0, ...details } = fields;
@@ -131,6 +132,7 @@ export async function updateItem(store: Store, id: number, fields: ItemFields & 
     const rows = await tx.find("items", { $or: [{ _id: id }, { sku_key: key }] });
     const item = rows.find((row) => row._id === id);
     if (!item) throw new RuleError("item not found");
+    if (item.archived) throw new RuleError("item is archived");
     const clash = rows.find((row) => row._id !== id);
     if (clash) throw skuTaken(clash);
     Object.assign(item, fields, { sku_key: key, low_stock_level: fields.low_stock_level ?? item.low_stock_level });
@@ -150,7 +152,7 @@ export async function adjustStock(store: Store, input: { itemId: number; delta: 
 
 export async function listItems(store: Store, search: string): Promise<Item[]> {
   const needle = search.trim().toLowerCase();
-  const items = await store.col("items").find().toArray();
+  const items = await store.col("items").find({ archived: null }).toArray();
   return items
     .filter((item) => item.name.toLowerCase().includes(needle) || item.sku_key.includes(needle))
     .sort((a, b) => byName.compare(a.name, b.name) || a._id - b._id);

@@ -23,6 +23,7 @@ export type Item = {
   can_sell: boolean;
   can_rent: boolean;
   active: boolean;
+  archived: boolean;
   created_at: string;
 };
 
@@ -38,6 +39,9 @@ export type Movement = {
   created_at: string;
 };
 
+export type ArchiveKind = "sales" | "rentals" | "customers" | "items" | "users";
+export type ArchiveEntry = { kind: ArchiveKind; id: string; name: string; detail: string | null; total: Money | null; at: string; by: string | null };
+
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 export type WithWarnings<T> = T & { warnings: string[] };
 
@@ -51,6 +55,7 @@ export type Customer = CustomerRef & {
   company_address: string | null;
   site_address: string | null;
   notes: string | null;
+  archived: boolean;
   created_at: string;
 };
 
@@ -252,4 +257,18 @@ export type Backups = {
   /** From any PC. */
   last_success: BackupRun | null;
   recent: BackupRun[];
+};
+
+export type ReportCell = string | number | null;
+type ReportCellType = "text" | "money" | "count" | "date" | "time";
+export type Report = {
+  /** The first and the last day, as plain dates. */
+  from: string;
+  to: string;
+  /** `csv_only`: in the file, but there is no room for it on the screen. */
+  columns: { label: string; type: ReportCellType; csv_only: boolean }[];
+  /** `cells` are in the order of the columns. */
+  rows: { link: { area: "sales" | "rentals" | "inventory"; id: string } | null; cells: ReportCell[] }[];
+  totals: { label: string; type: ReportCellType; value: ReportCell }[];
+  notes: string[];
 };

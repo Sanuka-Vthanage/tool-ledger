@@ -5,13 +5,16 @@ import type { Store } from "../db/store.js";
 import type { Condition, Records, Role, User } from "../db/types.js";
 import { HttpError, notFound, RuleError } from "../errors.js";
 import { type Cents, ZERO } from "../money.js";
+import * as archive from "../services/archive.js";
 import * as backups from "../services/backups.js";
+import { toCsv } from "../services/csv.js";
 import * as customers from "../services/customers.js";
 import * as dashboard from "../services/dashboard.js";
 import * as inventory from "../services/inventory.js";
 import * as limits from "../services/login-limits.js";
 import * as records from "../services/records.js";
 import * as rentals from "../services/rentals.js";
+import * as reports from "../services/reports.js";
 import * as sales from "../services/sales.js";
 import * as sessions from "../services/sessions.js";
 import * as shop from "../services/shop.js";
@@ -37,7 +40,7 @@ export interface Call {
 /** "public": anyone. "signed-in": any role. A list: those roles, and always the owner. */
 export type Access = "public" | "signed-in" | readonly Role[];
 export interface Route {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   access: Access;
   handle: (call: Call) => unknown;
@@ -526,6 +529,23 @@ post("/payments/:id/void", OWNER, async (call) => {
   return call.reply.status(204).send();
 });
 
+// ---- the archive ---------------------------------------------------------------------------------------------------
+
+get("/archive", OWNER, async ({ store }) => (await archive.listArchive(store)).map(show.archiveEntry));
+
+/** Runs one step on the record in the address, such as /archive/sales/…. */
+const step = (work: (store: Store, kind: archive.Kind, ref: string, by: number) => Promise<void>) => async (call: Call) => {
+  const { kind, id } = call.params;
+  const known = archive.KINDS.find((name) => name === kind);
+  if (!known || !isPublicId(id)) throw notFound();
+  await work(call.store, known, id, call.user._id);
+  return call.reply.status(204).send();
+};
+post("/archive/:kind/:id", OWNER, step(archive.archive));
+post("/archive/:kind/:id/restore", OWNER, step(archive.restore));
+/** For good. Only what is archived can be deleted. */
+routes.push({ method: "DELETE", path: "/archive/:kind/:id", access: OWNER, handle: step(archive.erase) });
+
 // ---- dashboard -----------------------------------------------------------------------------------------------------
 
 get("/dashboard", EVERYONE, async ({ store, user }) => {
@@ -577,6 +597,26 @@ get("/dashboard", EVERYONE, async ({ store, user }) => {
 });
 
 get("/dashboard/overdue-count", EVERYONE, async ({ store }) => ({ count: await dashboard.countOverdue(store) }));
+
+// ---- reports --------------------------------------------------------------------------------------------------------
+
+/** The report in the address, for the days in the query. */
+async function makeReport({ store, params, query }: Call) {
+  const [kind, view] = [params.kind ?? "", query.view ?? ""];
+  const make = reports.findReport(kind, view);
+  if (!make) throw notFound();
+  const period = reports.readPeriod(query.from, query.to);
+  return { report: await make(store, period), period, file: reports.fileName(kind, view, period) };
+}
+
+get("/reports/:kind", OWNER, async (call) => {
+  const { report, period } = await makeReport(call);
+  return show.report(report, period);
+});
+get("/reports/:kind/csv", OWNER, async (call) => {
+  const { report, file } = await makeReport(call);
+  return call.reply.type("text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="${file}"`).send(toCsv(report));
+});
 
 // ---- settings ------------------------------------------------------------------------------------------------------
 

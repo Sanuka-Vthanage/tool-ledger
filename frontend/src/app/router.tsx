@@ -26,9 +26,12 @@ const CustomerPage = page(() => import("@/features/customers/CustomerPage"), "Cu
 const InventoryPage = page(() => import("@/features/inventory/InventoryPage"), "InventoryPage");
 const ItemPage = page(() => import("@/features/inventory/ItemPage"), "ItemPage");
 const StaffPage = page(() => import("@/features/staff/StaffPage"), "StaffPage");
+const ArchivePage = page(() => import("@/features/archive/ArchivePage"), "ArchivePage");
+const ReportsPage = page(() => import("@/features/reports/ReportsPage"), "ReportsPage");
 const SettingsPage = page(() => import("@/features/settings/SettingsPage"), "SettingsPage");
 const PrintSalePage = page(() => import("@/features/print/PrintPages"), "PrintSalePage");
 const PrintRentalPage = page(() => import("@/features/print/PrintPages"), "PrintRentalPage");
+const PrintReportPage = page(() => import("@/features/print/PrintReportPage"), "PrintReportPage");
 
 function Splash({ children }: { children?: ReactNode }) {
   return (
@@ -114,6 +117,7 @@ export const router = createBrowserRouter([
         children: [
           area("sales", [{ path: "/sales/:id/print", Component: PrintSalePage }]),
           area("rentals", [{ path: "/rentals/:id/print", Component: PrintRentalPage }]),
+          area("reports", [{ path: "/reports/print", Component: PrintReportPage }]),
           {
             Component: AppLayout,
             children: [
@@ -135,7 +139,9 @@ export const router = createBrowserRouter([
                 { path: "/inventory/:id", Component: ItemPage },
               ]),
               { path: "/settings", Component: SettingsPage },
+              area("reports", [{ path: "/reports", Component: ReportsPage }]),
               area("staff", [{ path: "/staff", Component: StaffPage }]),
+              area("archive", [{ path: "/archive", Component: ArchivePage }]),
               { path: "*", Component: NotFound },
             ],
           },

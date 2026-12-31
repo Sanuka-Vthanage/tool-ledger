@@ -7,6 +7,7 @@ import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { ContactButtons } from "@/components/app/ContactButtons";
 import { Pagination, TableFrame, usePaged } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityLink } from "@/components/app/EntityCell";
@@ -25,6 +26,7 @@ import { CustomerDialog } from "@/features/customers/CustomerDialog";
 import { RentalBadge } from "@/features/rentals/RentalBadge";
 import { api } from "@/lib/api";
 import { showDate, showDateTime } from "@/lib/dates";
+import { customerToArchive } from "@/lib/archive";
 import { STATUS } from "@/lib/labels";
 import { isPositive, rupees } from "@/lib/money";
 import type { CustomerProfile } from "@/lib/types";
@@ -191,26 +193,32 @@ function Profile({ profile }: { profile: CustomerProfile }) {
       <DetailHeader
         icon={profile.company_name && !profile.name ? Building2 : User}
         title={profile.display_name}
+        status={profile.archived && <StatusBadge tone="muted">Archived</StatusBadge>}
         meta={[profile.name ? profile.company_name : null, profile.phone === profile.display_name ? null : profile.phone]}
         actions={
           <>
             <ContactButtons name={profile.display_name} phone={profile.phone} whatsapp={profile.whatsapp} />
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden /> Edit
-            </Button>
-            {can("sales") && (
-              <Button asChild variant="outline">
-                <Link href={`/sales/new?customer=${profile.id}`}>
-                  <Plus aria-hidden /> New sale
-                </Link>
-              </Button>
-            )}
-            {can("rentals") && (
-              <Button asChild>
-                <Link href={`/rentals/new?customer=${profile.id}`}>
-                  <Plus aria-hidden /> New rental
-                </Link>
-              </Button>
+            {!profile.archived && (
+              <>
+                <ArchiveAction record={customerToArchive(profile)} backTo="/customers" />
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Pencil aria-hidden /> Edit
+                </Button>
+                {can("sales") && (
+                  <Button asChild variant="outline">
+                    <Link href={`/sales/new?customer=${profile.id}`}>
+                      <Plus aria-hidden /> New sale
+                    </Link>
+                  </Button>
+                )}
+                {can("rentals") && (
+                  <Button asChild>
+                    <Link href={`/rentals/new?customer=${profile.id}`}>
+                      <Plus aria-hidden /> New rental
+                    </Link>
+                  </Button>
+                )}
+              </>
             )}
           </>
         }

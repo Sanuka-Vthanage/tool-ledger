@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { useSession } from "@/app/session";
 import { TableFrame } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { Field } from "@/components/app/Field";
 import { FormDialog } from "@/components/app/FormDialog";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -22,6 +23,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { PasswordInput } from "@/features/auth/PasswordInput";
 import { api, showServerErrors } from "@/lib/api";
 import { showDate } from "@/lib/dates";
+import { userToArchive } from "@/lib/archive";
 import { control, requiredText } from "@/lib/forms";
 import { ROLE_HINTS, ROLE_LABELS } from "@/lib/labels";
 import { toast } from "@/lib/toast";
@@ -184,6 +186,7 @@ export function StaffPage() {
                     <RowActions>
                       <IconAction icon={KeyRound} label={`Reset password for ${user.full_name}`} tip="Reset password" onClick={() => setDialog({ kind: "password", user })} />
                       <IconAction icon={Pencil} label={`Edit ${user.full_name}`} tip="Edit" onClick={() => setDialog({ kind: "edit", user })} />
+                      {user.id !== me?.id && <ArchiveAction record={userToArchive(user)} />}
                     </RowActions>
                   </TableRow>
                 ))}

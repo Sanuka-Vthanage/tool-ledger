@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { Pagination, SortHeader, TableFrame, usePaged, useSorted, type Sort } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
 import { FilterTabs } from "@/components/app/FilterTabs";
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdjustDialog } from "@/features/inventory/AdjustDialog";
 import { ItemDialog } from "@/features/inventory/ItemDialog";
+import { itemToArchive } from "@/lib/archive";
 import { rupees, toCents } from "@/lib/money";
 import { useItems } from "@/lib/queries";
 import type { Item } from "@/lib/types";
@@ -41,6 +43,7 @@ const SHOW: Record<Show, (item: Item) => boolean> = {
 };
 
 export function StockBadge({ item }: { item: Item }) {
+  if (item.archived) return <StatusBadge tone="muted">Archived</StatusBadge>;
   if (!item.active) return <StatusBadge tone="muted">Inactive</StatusBadge>;
   if (item.stock_on_hand === 0) return <StatusBadge tone="warning">None in stock</StatusBadge>;
   if (isLow(item)) return <StatusBadge tone="warning">Running low</StatusBadge>;
@@ -120,6 +123,7 @@ function ItemTable({ items, onEdit, onAdjust }: { items: Item[]; onEdit: (item: 
                   <RowActions>
                     {item.active && <IconAction icon={SlidersHorizontal} label={`Adjust stock of ${item.name}`} tip="Adjust stock" onClick={() => onAdjust(item)} />}
                     <IconAction icon={Pencil} label={`Edit ${item.name}`} tip="Edit" onClick={() => onEdit(item)} />
+                    <ArchiveAction record={itemToArchive(item)} />
                   </RowActions>
                 )}
               </TableRow>

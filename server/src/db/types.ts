@@ -5,6 +5,14 @@ export type Role = "owner" | "cashier" | "rental_clerk" | "storekeeper";
 export const ROLES: readonly Role[] = ["owner", "cashier", "rental_clerk", "storekeeper"];
 export type Department = "sales" | "rental";
 
+/** Hidden from lists and pickers. Older invoices still show it, and it can be restored. */
+export interface Archived {
+  at: Date;
+  by_id: number;
+  /** Archiving also makes an item or account inactive; this is what it goes back to. */
+  was_active: boolean;
+}
+
 export interface User {
   _id: number;
   username: string;
@@ -14,6 +22,7 @@ export interface User {
   password_hash: string;
   role: Role;
   active: boolean;
+  archived?: Archived | null;
   created_at: Date;
 }
 
@@ -48,6 +57,7 @@ export interface CustomerFields {
 export interface Customer extends CustomerFields {
   _id: number;
   public_id: string;
+  archived?: Archived | null;
   created_at: Date;
 }
 
@@ -70,11 +80,12 @@ export interface Item {
   can_sell: boolean;
   can_rent: boolean;
   active: boolean;
+  archived?: Archived | null;
   created_at: Date;
 }
 
 export type StockReason =
-  | "opening_stock" | "sale" | "sale_void" | "rent_out" | "rent_return" | "rent_return_void" | "adjustment" | "damage" | "damage_void";
+  | "opening_stock" | "sale" | "sale_void" | "rent_out" | "rent_return" | "rent_return_void" | "adjustment" | "damage" | "damage_void" | "archived" | "restored";
 
 export interface StockMovement {
   _id: number;
@@ -215,6 +226,16 @@ export interface Payment {
   void_reason: string | null;
 }
 
+/** A sale or rental taken out of the books with its payments, as a whole. */
+export interface ArchivedInvoice {
+  _id: number;
+  kind: "sales" | "rentals";
+  record: Sale | Rental;
+  payments: Payment[];
+  archived_by_id: number;
+  archived_at: Date;
+}
+
 export interface AuditLog {
   _id: number;
   action: string;
@@ -279,6 +300,7 @@ export interface Records {
   sales: Sale;
   rentals: Rental;
   payments: Payment;
+  archived_invoices: ArchivedInvoice;
   audit_logs: AuditLog;
   shop_details: ShopDetails;
   backup_folders: BackupFolder;
@@ -286,5 +308,5 @@ export interface Records {
 }
 export type RecordName = keyof Records;
 export const RECORD_NAMES: readonly RecordName[] = [
-  "users", "customers", "items", "stock_movements", "sales", "rentals", "payments", "audit_logs", "shop_details", "backup_folders", "backup_runs",
+  "users", "customers", "items", "stock_movements", "sales", "rentals", "payments", "archived_invoices", "audit_logs", "shop_details", "backup_folders", "backup_runs",
 ];

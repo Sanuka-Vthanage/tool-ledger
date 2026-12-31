@@ -21,32 +21,34 @@ export interface DayTakings {
 
 const weekStart = (at: Date) => new Date(shopDayStart(at).getTime() - shopWeekday(at) * DAY);
 
-/** Income of the shop's week around `at`, Monday first. Deposits count once they are put towards the bill. */
-export function weekTakings(payments: Payment[], at: Date): DayTakings[] {
-  const start = weekStart(at).getTime();
-  return Array.from({ length: 7 }, (_, day) => {
-    const from = new Date(start + day * DAY);
-    const date = shopDate(from);
-    // Refunds are negative and lower the day they were given.
-    const income = payments.filter((row) => !row.voided && BILL_KINDS.includes(row.kind) && shopDate(row.paid_at) === date);
+/** Income of each of `days` days, the first starting at `start`. Deposits count once they are put towards the bill. */
+export function takingsByDay(payments: Payment[], start: Date, days: number): DayTakings[] {
+  // Refunds are negative and lower the day they were given.
+  const byDate = Map.groupBy(payments.filter((row) => !row.voided && BILL_KINDS.includes(row.kind)), (row) => shopDate(row.paid_at));
+  return Array.from({ length: days }, (_, day) => {
+    const date = shopDate(new Date(start.getTime() + day * DAY));
+    const income = byDate.get(date) ?? [];
     const of = (department: string) => sum(income.filter((row) => row.department === department).map((row) => row.amount));
     const [rental, sales] = [of("rental"), of("sales")];
     return { date, rental, sales, total: rental + sales };
   });
 }
 
+/** Income of the shop's week around `at`, Monday first. */
+export const weekTakings = (payments: Payment[], at: Date) => takingsByDay(payments, weekStart(at), 7);
+
 export const totalOf = (days: DayTakings[]) => ({
   rental: sum(days.map((day) => day.rental)), sales: sum(days.map((day) => day.sales)), total: sum(days.map((day) => day.total)),
 });
 
-/** Money that changed hands today by method. Unlike income it has deposits in it, held and given back. */
-function getTill(payments: Payment[], now: Date) {
+/** Money that changed hands by method. Unlike income it has deposits in it, held and given back. */
+export function moneyByMethod(payments: Payment[]) {
   // A deposit put towards the bill was received when it was first held.
-  const today = payments.filter((row) => !row.voided && shopDate(row.paid_at) === shopDate(now) && !fromDeposit(row));
-  const by = (method: string) => sum(today.filter((row) => row.method === method).map((row) => row.amount));
+  const moved = payments.filter((row) => !row.voided && !isFromDeposit(row));
+  const by = (method: string) => sum(moved.filter((row) => row.method === method).map((row) => row.amount));
   return { cash: by("cash"), card: by("card"), bank: by("bank") };
 }
-const fromDeposit = (row: Payment) => row.kind === "payment" && row.source_payment_id !== null;
+export const isFromDeposit = (row: Payment) => row.kind === "payment" && row.source_payment_id !== null;
 
 export async function getIncome(store: Store, now = store.now()) {
   const from = new Date(weekStart(now).getTime() - 7 * DAY);
@@ -61,7 +63,7 @@ export async function getIncome(store: Store, now = store.now()) {
     yesterday: on(new Date(now.getTime() - DAY)).total,
     /** Up to the same weekday, to set this week against. */
     lastWeekSoFar: totalOf(lastWeek.slice(0, shopWeekday(now) + 1)).total,
-    till: getTill(payments, now),
+    till: moneyByMethod(payments.filter((row) => shopDate(row.paid_at) === shopDate(now))),
   };
 }
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -336,7 +336,7 @@ test("each role sees only its own pages", async ({ browser }) => {
     reza: ["Dashboard", "Rentals", "Customers", "Inventory"],
     sam: ["Dashboard", "Inventory", "Customers"],
   };
-  const all = ["Dashboard", "Rentals", "Sales", "Customers", "Inventory", "Staff"];
+  const all = ["Dashboard", "Rentals", "Sales", "Customers", "Inventory", "Staff", "Archive"];
   for (const [username, expected] of Object.entries(menus)) {
     const staff = await newPage(browser);
     await signIn(staff, username);
@@ -345,6 +345,9 @@ test("each role sees only its own pages", async ({ browser }) => {
       if (expected.includes(name)) await expect(link, `${username} ${name}`).toBeVisible();
       else await expect(link, `${username} ${name}`).toHaveCount(0);
     }
+    await staff.goto("/inventory");
+    await expect(staff.getByRole("link", { name: "Cutting disc" })).toBeVisible();
+    await expect(staff.getByRole("button", { name: /^Archive/ })).toHaveCount(0);
     await staff.goto("/staff");
     await expect(staff.getByText("Not available for your role")).toBeVisible();
     await staff.context().close();
@@ -381,7 +384,121 @@ test("when the session ends, signing in returns to the same page", async ({ brow
   await staff.context().close();
 });
 
-const pages = () => ["/", "/rentals", "/rentals/new", made.rental, "/sales", "/sales/new", made.sale, "/customers", made.customer, "/inventory", made.item, "/staff", "/settings", `${made.rental}/print`, `${made.sale}/print`];
+test("records are archived, restored and deleted for good", async () => {
+  const popup = () => page.getByRole("alertdialog");
+  const shelf = page.locator("section").filter({ has: page.getByRole("heading", { name: "On the shelf" }) }).locator("p").first();
+  await page.goto(made.item);
+  await expect(shelf).toBeVisible();
+  const before = (await shelf.textContent()) ?? "";
+  await page.goto("/sales/new");
+  await choose(page.getByRole("combobox", { name: /^Item 1/ }), /Cutting disc/);
+  await page.getByLabel("Item 1: quantity").fill("3");
+  await page.getByRole("button", { name: "Save sale" }).click();
+  await expect(page).toHaveURL(/\/sales\/[A-Za-z0-9]{16}$/);
+  const sale = address();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^S-/);
+  const invoice = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  const archive = page.getByRole("button", { name: "Archive", exact: true });
+  await archive.click();
+  await expect(popup()).toContainText("The Rs. 1,051.50 paid no longer counts as income.");
+  await popup().getByRole("button", { name: "Cancel" }).click();
+  await expect(popup()).toBeHidden();
+  expect(address()).toBe(sale);
+  await archive.click();
+  await popup().getByRole("button", { name: "Archive" }).click();
+  await expect(page).toHaveURL(/\/sales$/);
+  await expect(page.getByText(`${invoice} archived.`).first()).toBeVisible();
+  await expect(page.getByText("Could not refresh")).toHaveCount(0);
+  await page.goto(made.item);
+  await expect(shelf).toHaveText(before);
+
+  await page.goto("/archive");
+  await page.getByRole("button", { name: `Restore ${invoice}` }).click();
+  await expect(page.getByText("The archive is empty")).toBeVisible();
+  await page.goto(sale);
+  await archive.click();
+  await popup().getByRole("button", { name: "Archive" }).click();
+  await expect(page).toHaveURL(/\/sales$/);
+  await page.goto("/archive");
+  await page.getByRole("button", { name: `Delete ${invoice} permanently` }).click();
+  await expect(popup()).toContainText("This cannot be undone.");
+  await popup().getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText("The archive is empty")).toBeVisible();
+
+  // Someone on invoices can be archived, but not deleted.
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Archive Nimal Perera" }).click();
+  await popup().getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText("No customers yet")).toBeVisible();
+  await page.goto("/archive");
+  await page.getByRole("button", { name: "Delete Nimal Perera permanently" }).click();
+  await popup().getByRole("button", { name: "Delete permanently" }).click();
+  await expect(popup().getByRole("alert")).toContainText("Nimal Perera is on a sale or rental");
+  await popup().getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Restore Nimal Perera" }).click();
+  await expect(page.getByText("The archive is empty")).toBeVisible();
+
+  await page.goto("/staff");
+  await expect(page.getByRole("button", { name: "Archive Olive Owner" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive Sam Store" }).click();
+  await popup().getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("cell", { name: "Sam Store sam" })).toHaveCount(0);
+  await page.goto("/archive");
+  await expect(page.getByRole("cell", { name: "Sam Store sam" })).toBeVisible();
+});
+
+test("the owner downloads and prints reports", async () => {
+  await page.goto("/sales");
+  await page.getByRole("link", { name: "Report", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+  const table = page.getByRole("table", { name: "Sales report" });
+  const rows = table.locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+
+  const download = async () => {
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).click()]);
+    return { name: file.suggestedFilename(), lines: readFileSync(await file.path(), "utf8").trimEnd().split("\r\n") };
+  };
+  const sales = await download();
+  expect(sales.name).toMatch(/^sales-\d{4}-\d\d-01-to-\d{4}-\d\d-\d\d\.csv$/);
+  expect(sales.lines[0]).toMatch(/^\uFEFFInvoice,Date,Customer,/);
+  expect(sales.lines).toHaveLength((await rows.count()) + 1);
+  for (const [i, invoice] of (await table.getByRole("link").allTextContents()).entries()) expect(sales.lines[i + 1]).toMatch(new RegExp(`^${invoice},`));
+
+  await page.getByRole("button", { name: "By item sold" }).click();
+  await expect(page.getByRole("table", { name: "Items sold on sales" })).toBeVisible();
+  expect((await download()).name).toMatch(/^sales-items-/);
+
+  await page.getByRole("button", { name: "Income", exact: true }).click();
+  await page.getByRole("button", { name: "Today" }).click();
+  const income = page.getByRole("table", { name: "Income report" });
+  await expect(income.locator("tbody tr")).toHaveCount(1);
+  // The report and its days survive a reload.
+  await page.reload();
+  await expect(income.locator("tbody tr")).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Print", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Income report", level: 1 })).toBeVisible();
+  await expect(page.getByText("Perera Tools")).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(income).toBeVisible();
+
+  await page.getByLabel("From").fill("2030-01-01");
+  await expect(page.getByRole("alert")).toContainText("The first day must not be after the last day.");
+  await expect(page.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+});
+
+test("reports are for the owner only", async ({ browser }) => {
+  const till = await newPage(browser);
+  await signIn(till, "cass");
+  await expect(till.getByRole("link", { name: "Sales", exact: true }).first()).toBeVisible();
+  await expect(till.getByRole("link", { name: "Reports" })).toHaveCount(0);
+  await till.goto("/reports");
+  await expect(till.getByText("Not available for your role")).toBeVisible();
+  await till.context().close();
+});
+
+const pages = () => ["/", "/rentals", "/rentals/new", made.rental, "/sales", "/sales/new", made.sale, "/customers", made.customer, "/inventory", made.item, "/reports", "/reports?report=income&view=payments", "/staff", "/archive", "/settings", `${made.rental}/print`, `${made.sale}/print`, "/reports/print"];
 
 for (const theme of ["light", "dark"] as const)
   for (const size of ["desktop", "phone"] as const)
@@ -395,7 +512,7 @@ for (const theme of ["light", "dark"] as const)
         await expect(page.locator("h1").first()).toBeVisible();
         await expect(page.locator("[data-slot=skeleton]")).toHaveCount(0);
         await page.waitForTimeout(700); // Figures fade in.
-        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${theme}-${size}-${path.slice(1).replaceAll("/", "-") || "dashboard"}.png`, fullPage: true });
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${theme}-${size}-${path.slice(1).replaceAll(/[/?&=]/g, "-") || "dashboard"}.png`, fullPage: true });
         const { violations } = await new AxeBuilder({ page }).analyze();
         for (const violation of violations) failures.push(`${path}: ${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).slice(0, 3).join(" | ")}`);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

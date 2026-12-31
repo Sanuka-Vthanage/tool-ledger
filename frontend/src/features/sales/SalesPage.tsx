@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Plus, Printer, Receipt } from "lucide-react";
+import { ChartColumn, Plus, Printer, Receipt } from "lucide-react";
 import { useState } from "react";
 
+import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { Pagination, TableFrame } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
 import { Link } from "@/components/app/Link";
@@ -20,11 +22,13 @@ import { SaleBadge } from "@/features/sales/SaleBadge";
 import { useDebounced, useListParams } from "@/hooks/use-list-params";
 import { api, query } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
+import { saleToArchive } from "@/lib/archive";
 import { METHOD_LABELS } from "@/lib/labels";
 import { rupees } from "@/lib/money";
 import type { Page, SaleSummary } from "@/lib/types";
 
 export function SalesPage() {
+  const can = useCan();
   const list = useListParams();
   const [typed, setTyped] = useState(list.q);
   const q = useDebounced(typed.trim());
@@ -42,7 +46,22 @@ export function SalesPage() {
   );
   return (
     <>
-      <PageHeader title="Sales" description="Goods sold over the counter or on credit, newest first." actions={add} />
+      <PageHeader
+        title="Sales"
+        description="Goods sold over the counter or on credit, newest first."
+        actions={
+          <>
+            {can("reports") && (
+              <Button asChild variant="outline">
+                <Link href="/reports?report=sales">
+                  <ChartColumn aria-hidden /> Report
+                </Link>
+              </Button>
+            )}
+            {add}
+          </>
+        }
+      />
       <Toolbar>
         <SearchField
           label="Search by invoice or customer"
@@ -122,6 +141,7 @@ export function SalesPage() {
                         </TableCell>
                         <RowActions>
                           <IconAction icon={Printer} label={`Print ${sale.invoice_no}`} tip="Print invoice" href={`/sales/${sale.id}/print`} />
+                          <ArchiveAction record={saleToArchive(sale)} />
                         </RowActions>
                       </TableRow>
                     ))}

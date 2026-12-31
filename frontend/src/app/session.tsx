@@ -94,7 +94,7 @@ export function useSession(): Session {
   return value;
 }
 
-export type Area = "sales" | "rentals" | "customers" | "inventory" | "staff" | "editStock" | "editCustomers" | "void";
+export type Area = "sales" | "rentals" | "customers" | "inventory" | "staff" | "editStock" | "editCustomers" | "void" | "archive" | "reports";
 
 const WHO: Record<Area, readonly Role[]> = {
   sales: ["cashier"],
@@ -105,6 +105,8 @@ const WHO: Record<Area, readonly Role[]> = {
   editCustomers: ["cashier", "rental_clerk"],
   staff: [],
   void: [],
+  archive: [],
+  reports: [],
 };
 
 /** Whether a role may use a part of the app. This only decides what is shown; the server decides what is allowed. */

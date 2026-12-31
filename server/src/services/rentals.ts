@@ -9,6 +9,7 @@ import { Forbidden, RuleError } from "../errors.js";
 import { type Cents, max, min, showMoney, sum, times, ZERO } from "../money.js";
 import { DAY, showTime } from "../time.js";
 import { audit } from "./audit.js";
+import { checkCustomer } from "./customers.js";
 import { moveStock } from "./inventory.js";
 import { addPayment, type MoneyDetails } from "./payments.js";
 import { cheapestRent } from "./pricing.js";
@@ -308,6 +309,7 @@ export async function createRental(store: Store, input: NewRental): Promise<Rent
   return store.write(async (tx) => {
     const goods = input.saleLines ?? [];
     const items = await tx.many("items", [...input.items, ...goods].map((line) => line.itemId));
+    await checkCustomer(tx, input.customerId);
     const out = input.rentedOutAt ?? tx.now;
     if (input.dueAt && input.dueAt <= out) throw new RuleError("due_at must be after rented_out_at");
     const rental = tx.add("rentals", {

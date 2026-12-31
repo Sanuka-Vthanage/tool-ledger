@@ -51,7 +51,7 @@ export async function authenticate(store: Store, username: string, password: str
 }
 
 export async function listUsers(store: Store): Promise<User[]> {
-  const users = await store.col("users").find().toArray();
+  const users = await store.col("users").find({ archived: null }).toArray();
   return users.sort((a, b) => Number(b.active) - Number(a.active) || byName.compare(a.full_name, b.full_name));
 }
 
@@ -71,7 +71,8 @@ export async function createUser(store: Store, input: NewUser): Promise<User> {
   return store.write(async (tx) => {
     const users = await tx.find("users", {});
     if (input.by === undefined && users.length > 0) throw alreadySetUp();
-    if (users.some((user) => user.username_key === key)) throw new FieldErrors({ username: "That username is already taken." });
+    const taken = users.find((user) => user.username_key === key);
+    if (taken) throw new FieldErrors({ username: `That username is already taken${taken.archived ? " by an archived account" : ""}.` });
     const user = tx.add("users", {
       username: input.username, username_key: key, full_name: input.fullName, password_hash, role: input.role as Role, active: true, created_at: tx.now,
     });
@@ -87,6 +88,7 @@ export async function updateUser(store: Store, id: number, input: { fullName: st
   const role = input.role as Role;
   return store.write(async (tx) => {
     const user = await load(tx, id);
+    if (user.archived) throw new RuleError("this account is archived");
     if (user.role === "owner" && user.active && (role !== "owner" || !input.active)) {
       const owners = await tx.find("users", { role: "owner", active: true });
       if (owners.length <= 1) throw new RuleError("This is the only active owner. Make someone else an owner first.");

@@ -31,6 +31,8 @@ const REASONS: Record<string, string> = {
   damage_void: "Damage voided",
   adjustment: "Adjustment",
   sale_void: "Sale voided",
+  archived: "Archived",
+  restored: "Restored from the archive",
 };
 export const reasonLabel = (reason: string): string => REASONS[reason] ?? reason.replace(/_/g, " ");
 

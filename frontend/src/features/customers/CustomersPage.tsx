@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useCan } from "@/app/session";
 import { ContactButtons } from "@/components/app/ContactButtons";
 import { Pagination, SortHeader, TableFrame, usePaged, useSorted, type Sort } from "@/components/app/DataTable";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { EmptyState } from "@/components/app/EmptyState";
 import { EntityCell } from "@/components/app/EntityCell";
 import { FilterTabs } from "@/components/app/FilterTabs";
@@ -21,6 +22,7 @@ import { CustomerDialog } from "@/features/customers/CustomerDialog";
 import { useDebounced } from "@/hooks/use-list-params";
 import { api, query } from "@/lib/api";
 import { showDate } from "@/lib/dates";
+import { customerToArchive } from "@/lib/archive";
 import type { Customer } from "@/lib/types";
 
 type Kind = "all" | "people" | "companies";
@@ -116,6 +118,7 @@ function CustomerTable({ customers, onEdit }: { customers: Customer[]; onEdit: (
                   {editable && (
                     <RowActions>
                       <IconAction icon={Pencil} label={`Edit ${customer.display_name}`} tip="Edit" onClick={() => onEdit(customer)} />
+                      <ArchiveAction record={customerToArchive(customer)} />
                     </RowActions>
                   )}
                 </TableRow>

@@ -6,6 +6,7 @@ import { useParams } from "react-router";
 import { useCan } from "@/app/session";
 import { Code } from "@/components/app/Code";
 import { ContactButtons } from "@/components/app/ContactButtons";
+import { ArchiveAction } from "@/components/app/ArchiveAction";
 import { DetailHeader } from "@/components/app/DetailHeader";
 import { EntityLink } from "@/components/app/EntityCell";
 import { Link } from "@/components/app/Link";
@@ -24,6 +25,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { SaleBadge } from "@/features/sales/SaleBadge";
 import { api } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
+import { saleToArchive } from "@/lib/archive";
 import { METHOD_LABELS } from "@/lib/labels";
 import { isPositive, rupees, toCents } from "@/lib/money";
 import { paidOn } from "@/lib/payments";
@@ -57,6 +59,7 @@ function SaleView({ sale }: { sale: Sale }) {
         ]}
         actions={
           <>
+            <ArchiveAction record={saleToArchive(sale)} backTo="/sales" />
             <Button asChild variant="outline">
               <Link href={`/sales/${sale.id}/print`}>
                 <Printer aria-hidden /> Print or send invoice
