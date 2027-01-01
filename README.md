@@ -31,10 +31,11 @@ The app needs the internet. Without it, pages say so and offer to try again.
 7. [Make commands](#make-commands)
 8. [Settings files](#settings-files)
 9. [Send an invoice on WhatsApp](#send-an-invoice-on-whatsapp)
-10. [Reports](#reports)
-11. [Backups](#backups)
-12. [Troubleshooting](#troubleshooting)
-13. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
+10. [Change the invoice design](#change-the-invoice-design)
+11. [Reports](#reports)
+12. [Backups](#backups)
+13. [Troubleshooting](#troubleshooting)
+14. Reference: [roles](#roles), [security](#sign-in-and-security), [messages](#messages-to-the-user), [business rules](#business-rules), [project layout](#project-layout)
 
 ## Requirements
 
@@ -204,6 +205,24 @@ This is free and needs no WhatsApp Business account. WhatsApp, or WhatsApp Web, 
 - WhatsApp does not tell ToolLedger whether the message was sent, so nothing is recorded.
 - In a normal browser (`make dev`) only the message is filled in, without the PDF.
 - The PDFs are in `%APPDATA%\ToolLedger\data\invoices`, which is emptied each time the app starts.
+
+## Change the invoice design
+
+The owner can use their own logo and design, under **Settings**, **Invoice design**. One design is used for sales and rentals.
+
+1. Choose **Upload logo**. This is optional.
+2. Choose **Copy AI prompt** and paste it into an AI such as ChatGPT or Claude. Add a picture of an invoice you like, if you have one.
+3. Save what it gives you as an `.html` file.
+4. Choose **Upload design** and check the three examples in the preview.
+5. Choose **Use this design**.
+
+**Preview** on the same page always shows the design in use, with made-up customers and amounts.
+
+- If the file cannot be used, the app lists what is wrong. **Copy problems** copies the list, to paste back into the AI.
+- The design is used for every invoice opened from then on, also older ones. The amounts do not change.
+- **Use the standard design** switches back and keeps the file. If a design does not work for an invoice, the standard one is shown, so printing never stops.
+- A picture, PDF or Word file cannot be uploaded: it does not say where the amounts go. Give it to the AI instead.
+- Designs are HTML and CSS with placeholders such as `{{customer_name}}`. All of them are in `frontend/src/features/print/template.ts`. Scripts and files from the internet are refused.
 
 ## Reports
 

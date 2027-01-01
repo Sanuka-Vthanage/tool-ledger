@@ -1,8 +1,10 @@
 /** Customers, items, sales and the shop's details, through the API. */
 import { describe, expect, test } from "vitest";
 
+import { dumpDatabase, restoreDatabase } from "../src/services/dump.js";
+import { MAX_DESIGN, MAX_LOGO } from "../src/services/shop.js";
 import { createCustomer, displayName, normalizePhone, searchCustomers } from "../src/services/customers.js";
-import { useShop } from "./helpers.js";
+import { newStore, useShop } from "./helpers.js";
 
 const shop = useShop({ shopName: "Env Shop", shopPhone: "011" });
 const oneDrill = (quantity = 1) => [{ item_id: shop.drill.public_id, quantity }];
@@ -164,4 +166,46 @@ test("shop details come from the settings file until they are saved", async () =
   expect(await shop.owner.read("/shop")).toEqual(saved);
   expect(await shop.store.col("audit_logs").countDocuments({ action: "update_shop" })).toBe(2);
   for (const name of [" ", "x".repeat(121)]) expect((await shop.owner.refused("/shop", { name }, { method: "PUT" })).fields).toHaveProperty("name");
+});
+
+describe("the logo and the invoice design", () => {
+  const LOGO = "data:image/png;base64,iVBORw0KGgo=";
+  const HTML = "<p>{{invoice_no}} SECRET-MARK</p>";
+  const put = { status: 200, method: "PUT" } as const;
+
+  test("the owner changes them, and everyone who prints can read them", async () => {
+    expect(await shop.owner.read("/shop/branding")).toEqual({ logo: null, design: null });
+    await shop.owner.send("/shop/logo", { logo: LOGO }, put);
+    await shop.owner.send("/shop/design", { name: "mine.html", html: HTML }, put);
+    const cashier = await shop.client().signIn("cashier");
+    expect(await cashier.read("/shop/branding")).toEqual({ logo: LOGO, design: { name: "mine.html", html: HTML, active: true, uploaded_at: expect.any(String) } });
+    for (const path of ["/shop/logo", "/shop/design", "/shop/design/active"]) await cashier.refused(path, {}, { status: 403, method: "PUT" });
+    await cashier.refused("/shop/design/remove", {}, { status: 403 });
+
+    expect((await shop.owner.send("/shop/design/active", { active: false }, put)).design).toMatchObject({ active: false, html: HTML });
+    expect(await shop.owner.send("/shop/design/remove", {}, { status: 200 })).toEqual({ logo: LOGO, design: null });
+    expect((await shop.owner.refused("/shop/design/active", { active: true }, { method: "PUT" })).message).toContain("Upload one first");
+    expect((await shop.owner.send("/shop/logo", { logo: null }, put)).logo).toBeNull();
+    expect(JSON.stringify(await shop.store.col("audit_logs").find().toArray(), (_, value: unknown) => (typeof value === "bigint" ? String(value) : value))).not.toMatch(/SECRET-MARK|iVBOR/);
+  });
+
+  test("they and the shop details do not overwrite each other, and a backup holds them", async () => {
+    await shop.owner.send("/shop/design", { name: "mine.html", html: HTML }, put);
+    expect(await shop.owner.read("/shop")).toEqual({ name: "Env Shop", address: null, phone: "011" });
+    await shop.owner.send("/shop/logo", { logo: LOGO }, put);
+    await shop.owner.send("/shop", { name: "Perera Tools" }, put);
+    expect(await shop.owner.read("/shop")).toEqual({ name: "Perera Tools", address: null, phone: null });
+    expect(await shop.owner.read("/shop/branding")).toMatchObject({ logo: LOGO, design: { html: HTML } });
+    const copy = newStore();
+    await restoreDatabase(copy, await dumpDatabase(shop.store));
+    expect(await copy.col("shop_details").find().toArray()).toEqual(await shop.store.col("shop_details").find().toArray());
+    await copy.close();
+  });
+
+  test("what is not a small picture or file is refused", async () => {
+    for (const logo of ["https://example.com/a.png", "data:image/svg+xml;base64,AAAA", 'data:image/png;base64,AA"onerror=', `data:image/png;base64,${"A".repeat(MAX_LOGO)}`, 5])
+      expect((await shop.owner.refused("/shop/logo", { logo }, { method: "PUT" })).fields).toHaveProperty("logo");
+    for (const html of ["", 5, "x".repeat(MAX_DESIGN + 1)]) expect((await shop.owner.refused("/shop/design", { name: "a", html }, { method: "PUT" })).fields).toHaveProperty("html");
+    await shop.owner.send("/shop/design", { name: "a", html: '"'.repeat(MAX_DESIGN) }, put);
+  });
 });

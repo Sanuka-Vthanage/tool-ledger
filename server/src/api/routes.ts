@@ -628,6 +628,30 @@ put("/shop", OWNER, async ({ store, user, ...call }) => {
   return shop.updateShop(store, details, user._id);
 });
 
+/** Apart from /shop because it can be large. Everyone who prints invoices needs it. */
+get("/shop/branding", "signed-in", ({ store }) => shop.getBranding(store));
+put("/shop/logo", OWNER, ({ store, user, ...call }) => {
+  const body = call.body();
+  const logo = body.text("logo", { max: shop.MAX_LOGO });
+  if (logo && !shop.isPicture(logo)) body.fail("logo", "The logo must be a PNG or JPEG picture.");
+  body.check();
+  return shop.saveLogo(store, logo, user._id);
+});
+put("/shop/design", OWNER, ({ store, user, ...call }) => {
+  const body = call.body();
+  const name = body.text("name", { max: 200, required: true }) ?? "";
+  const html = body.text("html", { max: shop.MAX_DESIGN, required: true }) ?? "";
+  body.check();
+  return shop.saveDesign(store, { name, html }, user._id);
+});
+put("/shop/design/active", OWNER, ({ store, user, ...call }) => {
+  const body = call.body();
+  const active = body.flag("active");
+  body.check();
+  return shop.setDesignActive(store, active, user._id);
+});
+post("/shop/design/remove", OWNER, ({ store, user }) => shop.removeDesign(store, user._id));
+
 const answerBackups = async ({ store }: Call) => show.backupStatus(await backups.getStatus(store));
 get("/backups", OWNER, answerBackups);
 post("/backups/run", OWNER, async (call) => {

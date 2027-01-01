@@ -6,6 +6,8 @@ export type Method = "cash" | "card" | "bank" | "credit";
 
 export type User = { id: number; username: string; full_name: string; role: Role; active: boolean; created_at: string };
 export type Shop = { name: string; address: string | null; phone: string | null };
+/** `logo` is a small picture as a data: address. */
+export type Branding = { logo: string | null; design: { name: string; html: string; active: boolean; uploaded_at: string } | null };
 
 export type Item = {
   id: string;

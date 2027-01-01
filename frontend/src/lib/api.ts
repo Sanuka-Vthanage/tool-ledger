@@ -63,7 +63,11 @@ async function request<T>(method: string, path: string, body?: unknown, read?: (
 /** Hands a file from the server to the browser, which saves it. The desktop app asks where. */
 async function save(response: Response): Promise<void> {
   const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "download";
-  const url = URL.createObjectURL(await response.blob());
+  saveFile(name, await response.blob());
+}
+
+export function saveFile(name: string, content: Blob): void {
+  const url = URL.createObjectURL(content);
   const link = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(link);
   link.click();

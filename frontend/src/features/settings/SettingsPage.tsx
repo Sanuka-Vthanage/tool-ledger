@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -16,10 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ChangePasswordDialog } from "@/features/auth/ChangePasswordDialog";
 import { BackupSection } from "@/features/settings/BackupSection";
+import { InvoiceDesignSection } from "@/features/settings/InvoiceDesignSection";
 import { useThemeReveal, type ThemeChoice } from "@/hooks/use-theme-reveal";
 import { api, showServerErrors } from "@/lib/api";
 import { control, requiredText, text } from "@/lib/forms";
 import { ROLE_LABELS } from "@/lib/labels";
+import { useShop } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import type { Shop, User } from "@/lib/types";
 
@@ -60,7 +62,7 @@ function ShopForm({ shop }: { shop: Shop }) {
 }
 
 function ShopSection() {
-  const shop = useQuery({ queryKey: ["shop"], queryFn: () => api.get<Shop>("/shop"), staleTime: Infinity });
+  const shop = useShop();
   return (
     <Section title="Shop details" description="Printed at the top of every invoice.">
       <QueryView query={shop} label="Loading shop details…" rows={3}>
@@ -154,6 +156,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" description={user.role === "owner" ? "Your shop, your account and how the app looks." : "Your account and how the app looks."} />
       <div className="grid max-w-2xl gap-6">
         {user.role === "owner" && <ShopSection />}
+        {user.role === "owner" && <InvoiceDesignSection />}
         {user.role === "owner" && <BackupSection />}
         <AccountSection user={user} />
         <AppearanceSection />

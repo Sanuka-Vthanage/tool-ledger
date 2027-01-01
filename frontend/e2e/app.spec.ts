@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -299,6 +299,83 @@ test("the owner changes the shop details, and invoices show them", async () => {
   await expect(page.getByText("Shop details saved.").first()).toBeVisible();
   await page.goto(`${made.sale}/print`);
   await expect(page.getByText("Perera Tools")).toBeVisible();
+});
+
+test("the owner uploads a logo and an invoice design made elsewhere", async () => {
+  const section = page.getByRole("region", { name: "Invoice design" });
+  const upload = (html: string) => page.getByLabel("Invoice design file").setInputFiles({ name: "mine.html", mimeType: "text/html", buffer: Buffer.from(html) });
+  const printed = page.locator("main");
+  await page.goto("/settings");
+  await page.getByLabel("Logo file").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="teal"/></svg>') });
+  await expect(section.getByAltText("Your logo")).toHaveAttribute("src", /^data:image\/png;base64,/);
+
+  const preview = section.getByRole("img", { name: /^(Paid sale|Rental) in/ });
+  await expect(preview).toHaveAccessibleName("Paid sale in the standard design");
+  await expect(preview.getByText("S-2026-0042").first()).toBeVisible();
+  if (SHOTS) await section.screenshot({ path: `${SHOTS}/preview-standard.png` });
+
+  await upload("<p>{{shop}}</p><script>window.hacked = true</script>");
+  await expect(section.getByRole("alert")).toContainText("cannot be used yet");
+  await expect(section.getByText("Remove <script>.")).toBeVisible();
+
+  // The prompt holds a whole design that works.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await section.getByRole("button", { name: "Copy AI prompt" }).click();
+  await expect(page.getByText("Prompt copied. Paste it into the AI.").first()).toBeVisible();
+  const prompt = (await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
+  const example = prompt.slice(prompt.indexOf("<!DOCTYPE html>\n"), prompt.lastIndexOf("</html>") + 7);
+  const design = example.replace("<body>", "<body><div class=\"own\">My own look</div>").replace("<style>", "<style>\n  :root { --ink: rgb(1, 2, 3); } .own { color: var(--ink); } button { display: none !important; }");
+  await upload(design);
+  await expect(dialog().getByText("My own look")).toBeVisible();
+  await expect(dialog().getByText("S-2026-0042")).toBeVisible();
+  await dialog().getByRole("button", { name: "Rental", exact: true }).click();
+  await expect(dialog().getByText("Tools still out")).toBeVisible();
+  await dialog().getByRole("button", { name: "Use this design" }).click();
+  await expect(dialog()).toBeHidden();
+  await expect(section.getByText("Your design in use")).toBeVisible();
+  await expect(preview).toHaveAccessibleName("Paid sale in your design");
+  await section.getByRole("button", { name: "Rental", exact: true }).click();
+  await expect(preview).toHaveAccessibleName("Rental in your design");
+  await expect(preview.getByText("My own look")).toBeVisible();
+  await section.getByRole("button", { name: "View larger" }).click();
+  await expect(dialog().getByText("My own look")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog()).toBeHidden();
+
+  await page.goto(`${made.sale}/print`);
+  await expect(printed.getByText("My own look")).toHaveCSS("color", "rgb(1, 2, 3)");
+  for (const text of ["Perera Tools", "Nimal Perera", "Cutting disc", "Rs. 1,400.00", "Rs. 400.00"]) await expect(printed.getByText(text).first()).toBeVisible();
+  await expect(printed.locator("img")).toBeVisible();
+  // The design's styles stay on the invoice.
+  await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Send on WhatsApp" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.goto(`${made.rental}/print`);
+  await expect(printed.getByText("Tools returned")).toBeVisible();
+  await expect(printed.getByText("My own look")).toBeVisible();
+
+  // A long invoice runs on over several pages.
+  await page.route(`**/api/v1${made.sale}`, async (route) => {
+    const response = await route.fetch();
+    const sale = await response.json();
+    await route.fulfill({ response, json: { ...sale, items: Array.from({ length: 60 }, (_, i) => ({ ...sale.items[0], id: i + 1, name: `Line number ${i + 1}` })) } });
+  });
+  await page.goto(`${made.sale}/print`);
+  await expect(printed.getByText("Line number 60")).toBeAttached();
+  await page.emulateMedia({ media: null }); // As the desktop app makes it, and not as an earlier test left it.
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  if (SHOTS) writeFileSync(`${SHOTS}/long-invoice.pdf`, pdf);
+  expect(pdf.toString("latin1").match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1);
+  await page.unroute(`**/api/v1${made.sale}`);
+
+  await page.goto("/settings");
+  if (SHOTS) await section.screenshot({ path: `${SHOTS}/invoice-design.png` });
+  await section.getByRole("button", { name: "Use the standard design" }).click();
+  await expect(section.getByText("Standard design in use")).toBeVisible();
+  await page.goto(`${made.sale}/print`);
+  await expect(page.getByText("Thank you for your business.")).toBeVisible();
+  await expect(page.getByText("My own look")).toHaveCount(0);
+  expect(await page.evaluate(() => "hacked" in window)).toBe(false);
 });
 
 test("the owner chooses a backup folder, and the first backup is saved there", async ({ browser }) => {

@@ -253,6 +253,17 @@ export interface ShopDetails {
   name: string;
   address: string | null;
   phone: string | null;
+  /** A small PNG or JPEG as a data: address. */
+  logo?: string | null;
+  invoice_design?: InvoiceDesign | null;
+}
+/** The owner's own look for invoices: an HTML file with placeholders, filled in by frontend/src/features/print. */
+export interface InvoiceDesign {
+  name: string;
+  html: string;
+  /** When off, the standard design is used and this one is only kept. */
+  active: boolean;
+  uploaded_at: Date;
 }
 
 /** Where one PC saves its backups. Left out of the backups themselves, as it means nothing on another PC. */
